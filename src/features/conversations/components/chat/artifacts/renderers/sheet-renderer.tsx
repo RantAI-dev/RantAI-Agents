@@ -26,8 +26,26 @@ export function SheetRenderer({ content, title }: SheetRendererProps) {
 
   const { headers, rows, parseError } = useMemo(() => {
     try {
+      const trimmed = content.trimStart()
+      // Temporary Phase 1 guard: JSON spec renders as pretty-printed JSON
+      // until Phase 2 ships SpecWorkbookView. Prevents the CSV parser from
+      // choking on "{...}" content.
+      if (trimmed.startsWith("{")) {
+        try {
+          const maybeSpec = JSON.parse(trimmed)
+          if (maybeSpec?.kind === "spreadsheet/v1") {
+            return {
+              headers: ["JSON Spec (Phase 1 placeholder)"],
+              rows: [{ "JSON Spec (Phase 1 placeholder)": JSON.stringify(maybeSpec, null, 2) }],
+              parseError: null,
+            }
+          }
+        } catch {
+          // fall through to existing behavior
+        }
+      }
       // Try JSON array first
-      if (content.trimStart().startsWith("[")) {
+      if (trimmed.startsWith("[")) {
         const data = JSON.parse(content)
         if (Array.isArray(data) && data.length > 0) {
           const headers = Object.keys(data[0])
