@@ -1,11 +1,26 @@
 import "server-only"
-import { Document, Page, Text, View, Link, renderToBuffer } from "@react-pdf/renderer"
+import { Document, Page, Text, View, Link, Image, renderToBuffer } from "@react-pdf/renderer"
 import React from "react"
 import type { DocumentAst, BlockNode, InlineNode } from "./schema"
 import { buildStyles, type PdfStyles } from "./to-pdf-styles"
 
 const HEADING_STYLE_KEYS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const
 const BULLET_CHARS = ["•", "◦", "▪"] as const
+
+const PLACEHOLDER_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+
+async function fetchImageAsDataUrl(src: string): Promise<string> {
+  if (src.startsWith("data:")) return src
+  try {
+    const res = await fetch(src, { signal: AbortSignal.timeout(10_000) })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const buf = Buffer.from(await res.arrayBuffer())
+    const contentType = res.headers.get("content-type") ?? "image/png"
+    return `data:${contentType};base64,${buf.toString("base64")}`
+  } catch {
+    return `data:image/png;base64,${PLACEHOLDER_PNG_BASE64}`
+  }
+}
 
 function inlineStyle(node: Extract<InlineNode, { type: "text" }>, styles: PdfStyles): object {
   const style: Record<string, unknown> = {}
@@ -53,74 +68,76 @@ function renderInline(node: InlineNode, styles: PdfStyles, key: React.Key): Reac
   }
 }
 
-function renderList(
+async function renderListAsync(
   node: Extract<BlockNode, { type: "list" }>,
   styles: PdfStyles,
   level: number,
   key: React.Key,
-): React.ReactNode {
+): Promise<React.ReactNode> {
   const start = node.ordered && typeof node.startAt === "number" && node.startAt > 0 ? node.startAt : 1
   const bullet = BULLET_CHARS[Math.min(level, BULLET_CHARS.length - 1)]
-  const items = node.items.map((item, i) => {
+  const items = await Promise.all(node.items.map(async (item, i) => {
     const prefix = node.ordered ? `${start + i}.` : bullet
     const firstParagraph = item.children.find((b) => b.type === "paragraph") as
       | Extract<BlockNode, { type: "paragraph" }>
       | undefined
-    const itemNodes: React.ReactNode[] = [
+    const row = React.createElement(
+      View,
+      { key: `${i}-row`, style: styles.listItem },
+      React.createElement(Text, { style: styles.listBullet }, prefix),
       React.createElement(
-        View,
-        { key: `${i}-row`, style: styles.listItem },
-        React.createElement(Text, { style: styles.listBullet }, prefix),
-        React.createElement(
-          Text,
-          { style: { flex: 1 } },
-          firstParagraph
-            ? firstParagraph.children.map((c, j) => renderInline(c, styles, j))
-            : "",
-        ),
+        Text,
+        { style: { flex: 1 } },
+        firstParagraph
+          ? firstParagraph.children.map((c, j) => renderInline(c, styles, j))
+          : "",
       ),
-    ]
-    if (item.subList) {
-      itemNodes.push(
-        renderList(
+    )
+    const sub = item.subList
+      ? await renderListAsync(
           { type: "list", ordered: item.subList.ordered, items: item.subList.items },
           styles,
           level + 1,
           `${i}-sub`,
-        ),
-      )
-    }
-    return React.createElement(React.Fragment, { key: i }, itemNodes)
-  })
+        )
+      : null
+    return React.createElement(React.Fragment, { key: i }, [row, sub].filter(Boolean))
+  }))
   return React.createElement(View, { key, style: { marginLeft: level * 18 } }, items)
 }
 
-function renderTable(
+async function renderTableAsync(
   node: Extract<BlockNode, { type: "table" }>,
   styles: PdfStyles,
   key: React.Key,
-): React.ReactNode {
+): Promise<React.ReactNode> {
   // columnWidths come in dxa (twentieths of a point); react-pdf uses absolute
   // px-equivalent units, but the ratio is what matters for laying out cells
   // proportionally. Sum to compute percentage widths.
   const totalDxa = node.columnWidths.reduce((acc, w) => acc + w, 0)
-  const colPercents = node.columnWidths.map((w) => (totalDxa > 0 ? (w / totalDxa) * 100 : 100 / node.columnWidths.length))
-
-  const rows = node.rows.map((row, ri) => {
-    const cells = row.cells.map((cell, ci) => {
+  const colPercents = node.columnWidths.map((w) =>
+    totalDxa > 0 ? (w / totalDxa) * 100 : 100 / node.columnWidths.length,
+  )
+  const rows = await Promise.all(node.rows.map(async (row, ri) => {
+    const cells = await Promise.all(row.cells.map(async (cell, ci) => {
       const widthPct = colPercents[ci] ?? 100 / node.columnWidths.length
+      const cellChildren = await Promise.all(cell.children.map((b, bi) => renderBlock(b, styles, bi)))
       return React.createElement(
         View,
         { key: ci, style: { ...styles.tableCell, width: `${widthPct}%` } },
-        cell.children.map((b, bi) => renderBlock(b, styles, bi)),
+        cellChildren,
       )
-    })
+    }))
     return React.createElement(View, { key: ri, style: styles.tableRow }, cells)
-  })
+  }))
   return React.createElement(View, { key, style: styles.table }, rows)
 }
 
-function renderBlock(node: BlockNode, styles: PdfStyles, key: React.Key): React.ReactNode {
+async function renderBlock(
+  node: BlockNode,
+  styles: PdfStyles,
+  key: React.Key,
+): Promise<React.ReactNode> {
   switch (node.type) {
     case "paragraph":
       return React.createElement(
@@ -137,9 +154,23 @@ function renderBlock(node: BlockNode, styles: PdfStyles, key: React.Key): React.
       )
     }
     case "list":
-      return renderList(node, styles, 0, key)
+      return renderListAsync(node, styles, 0, key)
     case "table":
-      return renderTable(node, styles, key)
+      return renderTableAsync(node, styles, key)
+    case "image": {
+      const dataUrl = await fetchImageAsDataUrl(node.src)
+      const children: React.ReactNode[] = [
+        React.createElement(Image, {
+          key: "img",
+          src: dataUrl,
+          style: { ...styles.image, width: node.width, height: node.height },
+        }),
+      ]
+      if (node.caption) {
+        children.push(React.createElement(Text, { key: "cap", style: styles.caption }, node.caption))
+      }
+      return React.createElement(View, { key }, children)
+    }
     default:
       // Other block types arrive in later tasks. Render an empty Text so
       // unknown blocks don't crash the layout during incremental rollout.
@@ -149,7 +180,7 @@ function renderBlock(node: BlockNode, styles: PdfStyles, key: React.Key): React.
 
 export async function astToPdf(ast: DocumentAst): Promise<Buffer> {
   const styles = buildStyles(ast.meta.font, ast.meta.fontSize ?? 12)
-  const body = ast.body.map((b, i) => renderBlock(b, styles, i))
+  const body = await Promise.all(ast.body.map((b, i) => renderBlock(b, styles, i)))
   const doc = React.createElement(
     Document,
     {},

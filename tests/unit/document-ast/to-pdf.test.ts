@@ -194,3 +194,32 @@ describe("astToPdf — tables", () => {
     }
   })
 })
+
+describe("astToPdf — images", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("emits a non-empty PDF when an image src points at a working URL (or its placeholder)", async () => {
+    // Use a 1x1 transparent PNG data URL so the test doesn't depend on
+    // network — the PDF must still render successfully.
+    const transparentPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    const buf = await astToPdf({
+      meta,
+      body: [
+        { type: "image", src: transparentPng, alt: "test image", width: 100, height: 100, caption: "An image" },
+      ],
+    })
+    expect(buf.length).toBeGreaterThan(500)
+    const text = await extractText(buf)
+    expect(text).toContain("An image")
+  })
+
+  it("substitutes a placeholder image when fetch fails (does not throw)", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        { type: "image", src: "https://does-not-exist.invalid/x.png", alt: "missing", width: 100, height: 100 },
+      ],
+    })
+    expect(buf.length).toBeGreaterThan(500)
+  })
+})
