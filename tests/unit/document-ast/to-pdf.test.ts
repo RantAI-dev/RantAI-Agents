@@ -331,3 +331,24 @@ describe("astToPdf — cover page", () => {
     expect(text).toContain("body content")
   })
 })
+
+describe("astToPdf — header / footer / page numbers", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: true }
+
+  it("renders header text on the body page and a page number in the footer", async () => {
+    const buf = await astToPdf({
+      meta,
+      header: { children: [{ type: "paragraph", children: [{ type: "text", text: "Confidential" }] }] },
+      footer: { children: [{ type: "paragraph", children: [
+        { type: "text", text: "Page " },
+        { type: "pageNumber" },
+      ] }] },
+      body: [{ type: "paragraph", children: [{ type: "text", text: "body" }] }],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("Confidential")
+    expect(text).toContain("Page")
+    expect(text).toContain("1") // page number
+    expect(text).toContain("body")
+  })
+})

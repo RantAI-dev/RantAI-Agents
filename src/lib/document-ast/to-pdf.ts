@@ -61,9 +61,10 @@ function renderInline(node: InlineNode, styles: PdfStyles, key: React.Key): Reac
     case "tab":
       return React.createElement(Text, { key }, "    ")
     case "pageNumber":
-      // Wired in Task 12 (header/footer). In body context emit a blank — schema
-      // semanticCheck rejects pageNumber outside header/footer anyway.
-      return React.createElement(Text, { key }, "")
+      return React.createElement(Text, {
+        key,
+        render: ({ pageNumber }: { pageNumber: number }) => `${pageNumber}`,
+      })
     case "footnote":
       // Wired in Task 13.
       return React.createElement(Text, { key, style: styles.footnoteMarker }, "*")
@@ -300,10 +301,39 @@ async function renderCoverPage(
   )
 }
 
+async function renderHeaderFooter(
+  section: NonNullable<DocumentAst["header"] | DocumentAst["footer"]>,
+  styles: PdfStyles,
+  position: "top" | "bottom",
+): Promise<React.ReactNode> {
+  const children = await Promise.all(section.children.map((b, i) => renderBlock(b, styles, i)))
+  return React.createElement(
+    View,
+    {
+      key: position,
+      fixed: true,
+      style: {
+        position: "absolute",
+        left: 72,
+        right: 72,
+        [position]: 36,
+        ...styles.headerFooter,
+      },
+    },
+    children,
+  )
+}
+
 export async function astToPdf(ast: DocumentAst): Promise<Buffer> {
   const styles = buildStyles(ast.meta.font, ast.meta.fontSize ?? 12)
   const pageSize = ast.meta.pageSize === "a4" ? "A4" : "LETTER"
   const body = await Promise.all(ast.body.map((b, i) => renderBlock(b, styles, i)))
+  const headerNode = ast.header ? await renderHeaderFooter(ast.header, styles, "top") : null
+  const footerNode = ast.footer ? await renderHeaderFooter(ast.footer, styles, "bottom") : null
+  const bodyChildren: React.ReactNode[] = []
+  if (headerNode) bodyChildren.push(headerNode)
+  bodyChildren.push(React.createElement(View, { key: "body" }, body))
+  if (footerNode) bodyChildren.push(footerNode)
   const pages: React.ReactNode[] = []
   if (ast.coverPage) {
     pages.push(await renderCoverPage(ast.coverPage, styles, pageSize))
@@ -311,8 +341,8 @@ export async function astToPdf(ast: DocumentAst): Promise<Buffer> {
   pages.push(
     React.createElement(
       Page,
-      { key: "body", size: pageSize, style: styles.page },
-      React.createElement(View, {}, body),
+      { key: "main", size: pageSize, style: styles.page },
+      bodyChildren,
     ),
   )
   const doc = React.createElement(Document, {}, pages)
