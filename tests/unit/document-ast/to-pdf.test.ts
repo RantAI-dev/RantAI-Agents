@@ -402,3 +402,30 @@ describe("astToPdf — toc block", () => {
     // we just check the TOC heading itself rendered above)
   })
 })
+
+import { proposalExample } from "@/lib/document-ast/examples/proposal"
+import { reportExample } from "@/lib/document-ast/examples/report"
+import { letterExample } from "@/lib/document-ast/examples/letter"
+
+describe("astToPdf — example fixtures", () => {
+  it.each([
+    ["proposal", proposalExample],
+    ["report", reportExample],
+    ["letter", letterExample],
+  ])("renders the %s example to a non-empty PDF without throwing", async (_name, ast) => {
+    const buf = await astToPdf(ast)
+    expect(buf.length).toBeGreaterThan(2_000)
+    expect(buf[0]).toBe(0x25)
+    expect(buf[1]).toBe(0x50)
+    expect(buf[2]).toBe(0x44)
+    expect(buf[3]).toBe(0x46)
+  })
+
+  it("proposal example PDF text contains the cover title", async () => {
+    const buf = await astToPdf(proposalExample)
+    const text = await extractText(buf)
+    if (proposalExample.coverPage?.title) {
+      expect(text).toContain(proposalExample.coverPage.title)
+    }
+  })
+})
