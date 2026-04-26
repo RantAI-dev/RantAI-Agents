@@ -1,18 +1,80 @@
 import "server-only"
-import { Document, Page, Text, View, renderToBuffer } from "@react-pdf/renderer"
+import { Document, Page, Text, View, Link, renderToBuffer } from "@react-pdf/renderer"
 import React from "react"
-import type { DocumentAst } from "./schema"
-import { buildStyles } from "./to-pdf-styles"
+import type { DocumentAst, BlockNode, InlineNode } from "./schema"
+import { buildStyles, type PdfStyles } from "./to-pdf-styles"
+
+function inlineStyle(node: Extract<InlineNode, { type: "text" }>, styles: PdfStyles): object {
+  const style: Record<string, unknown> = {}
+  if (node.bold) Object.assign(style, styles.bold)
+  if (node.italic) Object.assign(style, styles.italic)
+  if (node.underline) Object.assign(style, styles.underline)
+  if (node.strike) Object.assign(style, styles.strike)
+  if (node.code) Object.assign(style, styles.code)
+  if (node.superscript) Object.assign(style, styles.superscript)
+  if (node.subscript) Object.assign(style, styles.subscript)
+  if (node.color) style.color = node.color
+  return style
+}
+
+function renderInline(node: InlineNode, styles: PdfStyles, key: React.Key): React.ReactNode {
+  switch (node.type) {
+    case "text":
+      return React.createElement(Text, { key, style: inlineStyle(node, styles) }, node.text)
+    case "link":
+      return React.createElement(
+        Link,
+        { key, src: node.href },
+        node.children.map((c, i) => renderInline(c, styles, i)),
+      )
+    case "anchor":
+      // v1: anchors render as plain text — internal jumps not supported.
+      return React.createElement(
+        React.Fragment,
+        { key },
+        node.children.map((c, i) => renderInline(c, styles, i)),
+      )
+    case "lineBreak":
+      return React.createElement(Text, { key }, "\n")
+    case "tab":
+      return React.createElement(Text, { key }, "    ")
+    case "pageNumber":
+      // Wired in Task 12 (header/footer). In body context emit a blank — schema
+      // semanticCheck rejects pageNumber outside header/footer anyway.
+      return React.createElement(Text, { key }, "")
+    case "footnote":
+      // Wired in Task 13.
+      return React.createElement(Text, { key, style: styles.footnoteMarker }, "*")
+    default:
+      return null
+  }
+}
+
+function renderBlock(node: BlockNode, styles: PdfStyles, key: React.Key): React.ReactNode {
+  switch (node.type) {
+    case "paragraph":
+      return React.createElement(
+        Text,
+        { key, style: styles.paragraph },
+        node.children.map((c, i) => renderInline(c, styles, i)),
+      )
+    default:
+      // Other block types arrive in later tasks. Render an empty Text so
+      // unknown blocks don't crash the layout during incremental rollout.
+      return React.createElement(Text, { key }, "")
+  }
+}
 
 export async function astToPdf(ast: DocumentAst): Promise<Buffer> {
   const styles = buildStyles(ast.meta.font, ast.meta.fontSize ?? 12)
+  const body = ast.body.map((b, i) => renderBlock(b, styles, i))
   const doc = React.createElement(
     Document,
     {},
     React.createElement(
       Page,
       { size: ast.meta.pageSize === "a4" ? "A4" : "LETTER", style: styles.page },
-      React.createElement(View, {}, React.createElement(Text, { style: styles.paragraph }, ast.meta.title)),
+      React.createElement(View, {}, body),
     ),
   )
   return renderToBuffer(doc)

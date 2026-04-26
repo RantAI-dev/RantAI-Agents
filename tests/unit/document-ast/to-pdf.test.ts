@@ -22,3 +22,67 @@ describe("astToPdf", () => {
     expect(buf[3]).toBe(0x46) // 'F'
   })
 })
+
+import { PDFParse } from "pdf-parse"
+
+async function extractText(buf: Buffer): Promise<string> {
+  const parser = new PDFParse({ data: new Uint8Array(buf) })
+  const res = await parser.getText()
+  return res.text
+}
+
+describe("astToPdf — inline nodes", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("renders bold, italic, and plain text", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [{
+        type: "paragraph",
+        children: [
+          { type: "text", text: "plain " },
+          { type: "text", text: "bold ", bold: true },
+          { type: "text", text: "italic ", italic: true },
+          { type: "text", text: "done" },
+        ],
+      }],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("plain")
+    expect(text).toContain("bold")
+    expect(text).toContain("italic")
+    expect(text).toContain("done")
+  })
+
+  it("renders an external hyperlink", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [{
+        type: "paragraph",
+        children: [
+          { type: "text", text: "see " },
+          { type: "link", href: "https://example.com", children: [{ type: "text", text: "example" }] },
+        ],
+      }],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("example")
+  })
+
+  it("renders a line break between two runs", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [{
+        type: "paragraph",
+        children: [
+          { type: "text", text: "line1" },
+          { type: "lineBreak" },
+          { type: "text", text: "line2" },
+        ],
+      }],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("line1")
+    expect(text).toContain("line2")
+  })
+})
