@@ -1,5 +1,33 @@
+/**
+ * Renders a `DocumentAst` to a PDF buffer via @react-pdf/renderer.
+ *
+ * Mirrors `to-docx.ts`'s AST traversal so the two exporters have parity
+ * for everything they both support; the `?format=pdf` query on the
+ * download route dispatches here while `?format=docx` stays on the
+ * docx pipeline.
+ *
+ * v1 scope (this file):
+ *  - All block types: paragraph, heading, list (ordered/unordered/nested),
+ *    table, image, blockquote, codeBlock, horizontalRule, pageBreak,
+ *    mermaid, chart, toc.
+ *  - All inline types: text (with marks), link, anchor (renders as plain
+ *    text — internal jumps deferred to v2), footnote (collected to
+ *    end-of-document section), lineBreak, pageNumber, tab.
+ *  - Cover page (with optional logo image).
+ *  - Header + footer per body page; pageNumber inline node uses
+ *    react-pdf's `render` prop.
+ *
+ * v1 limitations (documented in artifacts-capabilities.md):
+ *  - TOC lists headings only — react-pdf has no cross-reference primitive
+ *    so page numbers are deferred to v2.
+ *  - Anchors render as plain text — internal jumps not supported.
+ *  - Custom font registration not supported; Arial → Helvetica,
+ *    Times → Times-Roman, Courier → Courier.
+ *  - Striped table shading from to-docx is not carried through.
+ */
 import "server-only"
 import { Document, Page, Text, View, Link, Image, renderToBuffer } from "@react-pdf/renderer"
+import type { Style } from "@react-pdf/types"
 import React from "react"
 import type { DocumentAst, BlockNode, InlineNode } from "./schema"
 import { buildStyles, type PdfStyles } from "./to-pdf-styles"
@@ -42,7 +70,7 @@ async function fetchImageAsDataUrl(src: string): Promise<string> {
   }
 }
 
-function inlineStyle(node: Extract<InlineNode, { type: "text" }>, styles: PdfStyles): object {
+function inlineStyle(node: Extract<InlineNode, { type: "text" }>, styles: PdfStyles): Style {
   const style: Record<string, unknown> = {}
   if (node.bold) Object.assign(style, styles.bold)
   if (node.italic) Object.assign(style, styles.italic)
@@ -52,7 +80,7 @@ function inlineStyle(node: Extract<InlineNode, { type: "text" }>, styles: PdfSty
   if (node.superscript) Object.assign(style, styles.superscript)
   if (node.subscript) Object.assign(style, styles.subscript)
   if (node.color) style.color = node.color
-  return style
+  return style as Style
 }
 
 function renderInline(
