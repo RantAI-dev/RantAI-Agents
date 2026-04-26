@@ -3,6 +3,9 @@ import { Document, Page, Text, View, Link, Image, renderToBuffer } from "@react-
 import React from "react"
 import type { DocumentAst, BlockNode, InlineNode } from "./schema"
 import { buildStyles, type PdfStyles } from "./to-pdf-styles"
+import { mermaidToSvg } from "@/lib/rendering/server/mermaid-to-svg"
+import { svgToPng } from "@/lib/rendering/server/svg-to-png"
+import { resizeSvg } from "@/lib/rendering/resize-svg"
 
 const HEADING_STYLE_KEYS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const
 const BULLET_CHARS = ["•", "◦", "▪"] as const
@@ -203,6 +206,34 @@ async function renderBlock(
     case "pageBreak":
       // react-pdf emits a page break via an empty View with break={true}.
       return React.createElement(View, { key, break: true })
+    case "mermaid": {
+      const w = node.width ?? 1200
+      const h = node.height ?? 800
+      try {
+        const svg = await mermaidToSvg(node.code)
+        const sized = resizeSvg(svg, w, h)
+        const pngBuffer = await svgToPng(sized, w, h)
+        const dataUrl = `data:image/png;base64,${pngBuffer.toString("base64")}`
+        const children: React.ReactNode[] = [
+          React.createElement(Image, {
+            key: "img",
+            src: dataUrl,
+            style: { ...styles.image, width: 480, height: 320 },
+          }),
+        ]
+        if (node.caption) {
+          children.push(React.createElement(Text, { key: "cap", style: styles.caption }, node.caption))
+        }
+        return React.createElement(View, { key }, children)
+      } catch (err) {
+        console.error("[to-pdf] mermaid render failed:", err)
+        return React.createElement(
+          Text,
+          { key, style: { ...styles.paragraph, fontFamily: "Helvetica-Oblique", color: "#6B7280" } },
+          `[diagram failed to render${node.caption ? `: ${node.caption}` : ""}]`,
+        )
+      }
+    }
     default:
       // Other block types arrive in later tasks. Render an empty Text so
       // unknown blocks don't crash the layout during incremental rollout.

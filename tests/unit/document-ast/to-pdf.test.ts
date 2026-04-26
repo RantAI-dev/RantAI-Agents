@@ -268,3 +268,29 @@ describe("astToPdf — blockquote / codeBlock / horizontalRule / pageBreak", () 
     expect(text).toContain("after")
   })
 })
+
+describe("astToPdf — mermaid block", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("embeds a rendered mermaid PNG and surfaces the caption", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        { type: "mermaid", code: "flowchart TD\n  A --> B", caption: "Flow" },
+      ],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("Flow")
+    expect(buf.length).toBeGreaterThan(2_000) // sanity: should be larger than text-only PDFs because of the embedded image
+  })
+
+  it("emits a marker paragraph instead of throwing when mermaid render fails", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [{ type: "mermaid", code: "this is not mermaid syntax" }],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("[diagram failed to render]")
+    expect(buf.length).toBeGreaterThan(500)
+  })
+})
