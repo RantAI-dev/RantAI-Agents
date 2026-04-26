@@ -108,3 +108,58 @@ describe("astToPdf — headings", () => {
     }
   })
 })
+
+describe("astToPdf — lists", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("renders unordered list items with bullet glyph", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        { type: "list", ordered: false, items: [
+          { children: [{ type: "paragraph", children: [{ type: "text", text: "first" }] }] },
+          { children: [{ type: "paragraph", children: [{ type: "text", text: "second" }] }] },
+        ] },
+      ],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("first")
+    expect(text).toContain("second")
+    expect(text).toMatch(/[•◦▪]/)
+  })
+
+  it("renders ordered list items with numeric prefix and honours startAt", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        { type: "list", ordered: true, startAt: 5, items: [
+          { children: [{ type: "paragraph", children: [{ type: "text", text: "fifth" }] }] },
+          { children: [{ type: "paragraph", children: [{ type: "text", text: "sixth" }] }] },
+        ] },
+      ],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("5.")
+    expect(text).toContain("6.")
+    expect(text).toContain("fifth")
+  })
+
+  it("renders nested sub-lists", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        { type: "list", ordered: false, items: [
+          {
+            children: [{ type: "paragraph", children: [{ type: "text", text: "parent" }] }],
+            subList: { ordered: false, items: [
+              { children: [{ type: "paragraph", children: [{ type: "text", text: "child" }] }] },
+            ] },
+          },
+        ] },
+      ],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("parent")
+    expect(text).toContain("child")
+  })
+})

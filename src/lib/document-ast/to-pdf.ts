@@ -5,6 +5,7 @@ import type { DocumentAst, BlockNode, InlineNode } from "./schema"
 import { buildStyles, type PdfStyles } from "./to-pdf-styles"
 
 const HEADING_STYLE_KEYS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const
+const BULLET_CHARS = ["•", "◦", "▪"] as const
 
 function inlineStyle(node: Extract<InlineNode, { type: "text" }>, styles: PdfStyles): object {
   const style: Record<string, unknown> = {}
@@ -52,6 +53,48 @@ function renderInline(node: InlineNode, styles: PdfStyles, key: React.Key): Reac
   }
 }
 
+function renderList(
+  node: Extract<BlockNode, { type: "list" }>,
+  styles: PdfStyles,
+  level: number,
+  key: React.Key,
+): React.ReactNode {
+  const start = node.ordered && typeof node.startAt === "number" && node.startAt > 0 ? node.startAt : 1
+  const bullet = BULLET_CHARS[Math.min(level, BULLET_CHARS.length - 1)]
+  const items = node.items.map((item, i) => {
+    const prefix = node.ordered ? `${start + i}.` : bullet
+    const firstParagraph = item.children.find((b) => b.type === "paragraph") as
+      | Extract<BlockNode, { type: "paragraph" }>
+      | undefined
+    const itemNodes: React.ReactNode[] = [
+      React.createElement(
+        View,
+        { key: `${i}-row`, style: styles.listItem },
+        React.createElement(Text, { style: styles.listBullet }, prefix),
+        React.createElement(
+          Text,
+          { style: { flex: 1 } },
+          firstParagraph
+            ? firstParagraph.children.map((c, j) => renderInline(c, styles, j))
+            : "",
+        ),
+      ),
+    ]
+    if (item.subList) {
+      itemNodes.push(
+        renderList(
+          { type: "list", ordered: item.subList.ordered, items: item.subList.items },
+          styles,
+          level + 1,
+          `${i}-sub`,
+        ),
+      )
+    }
+    return React.createElement(React.Fragment, { key: i }, itemNodes)
+  })
+  return React.createElement(View, { key, style: { marginLeft: level * 18 } }, items)
+}
+
 function renderBlock(node: BlockNode, styles: PdfStyles, key: React.Key): React.ReactNode {
   switch (node.type) {
     case "paragraph":
@@ -68,6 +111,8 @@ function renderBlock(node: BlockNode, styles: PdfStyles, key: React.Key): React.
         node.children.map((c, i) => renderInline(c, styles, i)),
       )
     }
+    case "list":
+      return renderList(node, styles, 0, key)
     default:
       // Other block types arrive in later tasks. Render an empty Text so
       // unknown blocks don't crash the layout during incremental rollout.
