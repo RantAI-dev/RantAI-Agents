@@ -1,14 +1,11 @@
 import "server-only"
-import { Document, Page, Text, View, StyleSheet, renderToBuffer } from "@react-pdf/renderer"
+import { Document, Page, Text, View, renderToBuffer } from "@react-pdf/renderer"
 import React from "react"
 import type { DocumentAst } from "./schema"
-
-const styles = StyleSheet.create({
-  page: { padding: 72, fontSize: 12 },
-  paragraph: { marginBottom: 8, lineHeight: 1.4 },
-})
+import { buildStyles } from "./to-pdf-styles"
 
 export async function astToPdf(ast: DocumentAst): Promise<Buffer> {
+  const styles = buildStyles(ast.meta.font, ast.meta.fontSize ?? 12)
   const doc = React.createElement(
     Document,
     {},
