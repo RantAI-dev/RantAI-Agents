@@ -86,3 +86,25 @@ describe("astToPdf — inline nodes", () => {
     expect(text).toContain("line2")
   })
 })
+
+describe("astToPdf — headings", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("renders all 6 heading levels with their text content", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        { type: "heading", level: 1, children: [{ type: "text", text: "H1 title" }] },
+        { type: "heading", level: 2, children: [{ type: "text", text: "H2 title" }] },
+        { type: "heading", level: 3, children: [{ type: "text", text: "H3 title" }] },
+        { type: "heading", level: 4, children: [{ type: "text", text: "H4 title" }] },
+        { type: "heading", level: 5, children: [{ type: "text", text: "H5 title" }] },
+        { type: "heading", level: 6, children: [{ type: "text", text: "H6 title" }] },
+      ],
+    })
+    const text = await extractText(buf)
+    for (const level of [1, 2, 3, 4, 5, 6]) {
+      expect(text).toContain(`H${level} title`)
+    }
+  })
+})

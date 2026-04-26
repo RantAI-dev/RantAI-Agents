@@ -4,6 +4,8 @@ import React from "react"
 import type { DocumentAst, BlockNode, InlineNode } from "./schema"
 import { buildStyles, type PdfStyles } from "./to-pdf-styles"
 
+const HEADING_STYLE_KEYS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const
+
 function inlineStyle(node: Extract<InlineNode, { type: "text" }>, styles: PdfStyles): object {
   const style: Record<string, unknown> = {}
   if (node.bold) Object.assign(style, styles.bold)
@@ -58,6 +60,14 @@ function renderBlock(node: BlockNode, styles: PdfStyles, key: React.Key): React.
         { key, style: styles.paragraph },
         node.children.map((c, i) => renderInline(c, styles, i)),
       )
+    case "heading": {
+      const styleKey = HEADING_STYLE_KEYS[node.level - 1] ?? HEADING_STYLE_KEYS[5]
+      return React.createElement(
+        Text,
+        { key, style: styles[styleKey] },
+        node.children.map((c, i) => renderInline(c, styles, i)),
+      )
+    }
     default:
       // Other block types arrive in later tasks. Render an empty Text so
       // unknown blocks don't crash the layout during incremental rollout.
