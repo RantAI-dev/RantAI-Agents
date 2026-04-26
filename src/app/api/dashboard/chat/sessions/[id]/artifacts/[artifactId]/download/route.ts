@@ -5,6 +5,7 @@ import { getDashboardChatSessionArtifact } from "@/features/conversations/sessio
 import { isHttpServiceError } from "@/features/shared/http-service-error"
 import { DocumentAstSchema } from "@/lib/document-ast/schema"
 import { astToDocx } from "@/lib/document-ast/to-docx"
+import { astToPdf } from "@/lib/document-ast/to-pdf"
 
 export const runtime = "nodejs"
 
@@ -55,16 +56,29 @@ export async function GET(
       )
     }
 
+    const safeTitle =
+      ast.meta.title.replace(/[^a-z0-9._-]+/gi, "_").slice(0, 80) || "document"
+
     if (format === "docx") {
       const buf = await astToDocx(ast)
-      const safeTitle =
-        ast.meta.title.replace(/[^a-z0-9._-]+/gi, "_").slice(0, 80) || "document"
       return new Response(new Uint8Array(buf), {
         status: 200,
         headers: {
           "Content-Type":
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           "Content-Disposition": `attachment; filename="${safeTitle}.docx"`,
+          "Cache-Control": "no-store",
+        },
+      })
+    }
+
+    if (format === "pdf") {
+      const buf = await astToPdf(ast)
+      return new Response(new Uint8Array(buf), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${safeTitle}.pdf"`,
           "Cache-Control": "no-store",
         },
       })
