@@ -270,17 +270,51 @@ async function renderBlock(
   }
 }
 
+async function renderCoverPage(
+  cover: NonNullable<DocumentAst["coverPage"]>,
+  styles: PdfStyles,
+  pageSize: "LETTER" | "A4",
+): Promise<React.ReactNode> {
+  const children: React.ReactNode[] = []
+  if (cover.logoUrl) {
+    const dataUrl = await fetchImageAsDataUrl(cover.logoUrl)
+    children.push(React.createElement(Image, { key: "logo", src: dataUrl, style: styles.coverLogo }))
+  }
+  children.push(React.createElement(Text, { key: "title", style: styles.coverTitle }, cover.title))
+  if (cover.subtitle) {
+    children.push(React.createElement(Text, { key: "subtitle", style: styles.coverSubtitle }, cover.subtitle))
+  }
+  if (cover.author) {
+    children.push(React.createElement(Text, { key: "author", style: styles.coverAuthor }, cover.author))
+  }
+  if (cover.organization) {
+    children.push(React.createElement(Text, { key: "org", style: styles.coverAuthor }, cover.organization))
+  }
+  if (cover.date) {
+    children.push(React.createElement(Text, { key: "date", style: styles.coverAuthor }, cover.date))
+  }
+  return React.createElement(
+    Page,
+    { key: "cover", size: pageSize, style: styles.coverPage },
+    children,
+  )
+}
+
 export async function astToPdf(ast: DocumentAst): Promise<Buffer> {
   const styles = buildStyles(ast.meta.font, ast.meta.fontSize ?? 12)
+  const pageSize = ast.meta.pageSize === "a4" ? "A4" : "LETTER"
   const body = await Promise.all(ast.body.map((b, i) => renderBlock(b, styles, i)))
-  const doc = React.createElement(
-    Document,
-    {},
+  const pages: React.ReactNode[] = []
+  if (ast.coverPage) {
+    pages.push(await renderCoverPage(ast.coverPage, styles, pageSize))
+  }
+  pages.push(
     React.createElement(
       Page,
-      { size: ast.meta.pageSize === "a4" ? "A4" : "LETTER", style: styles.page },
+      { key: "body", size: pageSize, style: styles.page },
       React.createElement(View, {}, body),
     ),
   )
+  const doc = React.createElement(Document, {}, pages)
   return renderToBuffer(doc)
 }

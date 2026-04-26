@@ -314,3 +314,20 @@ describe("astToPdf — chart block", () => {
     expect(buf.length).toBeGreaterThan(2_000)
   })
 })
+
+describe("astToPdf — cover page", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("renders coverPage title, subtitle, author on a separate page", async () => {
+    const buf = await astToPdf({
+      meta,
+      coverPage: { title: "Cover Title", subtitle: "Cover Subtitle", author: "Author Name" },
+      body: [{ type: "paragraph", children: [{ type: "text", text: "body content" }] }],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("Cover Title")
+    expect(text).toContain("Cover Subtitle")
+    expect(text).toContain("Author Name")
+    expect(text).toContain("body content")
+  })
+})
