@@ -171,6 +171,38 @@ async function renderBlock(
       }
       return React.createElement(View, { key }, children)
     }
+    case "blockquote": {
+      const childResults = await Promise.all(
+        node.children.map((b, bi) => renderBlock(b, styles, bi)),
+      )
+      const out: React.ReactNode[] = [...childResults]
+      if (node.attribution) {
+        out.push(
+          React.createElement(
+            Text,
+            {
+              key: "attr",
+              style: { ...styles.paragraph, ...styles.italic, textAlign: "right" },
+            },
+            `— ${node.attribution}`,
+          ),
+        )
+      }
+      return React.createElement(View, { key, style: styles.blockquote }, out)
+    }
+    case "codeBlock":
+      return React.createElement(
+        View,
+        { key, style: styles.codeBlock },
+        node.code.split("\n").map((line, i) =>
+          React.createElement(Text, { key: i }, line.length > 0 ? line : " "),
+        ),
+      )
+    case "horizontalRule":
+      return React.createElement(View, { key, style: styles.horizontalRule })
+    case "pageBreak":
+      // react-pdf emits a page break via an empty View with break={true}.
+      return React.createElement(View, { key, break: true })
     default:
       // Other block types arrive in later tasks. Render an empty Text so
       // unknown blocks don't crash the layout during incremental rollout.

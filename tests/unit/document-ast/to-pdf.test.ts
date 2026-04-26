@@ -223,3 +223,48 @@ describe("astToPdf — images", () => {
     expect(buf.length).toBeGreaterThan(500)
   })
 })
+
+describe("astToPdf — blockquote / codeBlock / horizontalRule / pageBreak", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("renders blockquote text and attribution", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        {
+          type: "blockquote",
+          attribution: "—Famous Person",
+          children: [{ type: "paragraph", children: [{ type: "text", text: "wisdom" }] }],
+        },
+      ],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("wisdom")
+    expect(text).toContain("Famous Person")
+  })
+
+  it("renders codeBlock content verbatim", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [{ type: "codeBlock", language: "ts", code: "const x = 42\nconsole.log(x)" }],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("const x = 42")
+    expect(text).toContain("console.log(x)")
+  })
+
+  it("does not crash on horizontalRule + pageBreak", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        { type: "paragraph", children: [{ type: "text", text: "before" }] },
+        { type: "horizontalRule" },
+        { type: "pageBreak" },
+        { type: "paragraph", children: [{ type: "text", text: "after" }] },
+      ],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("before")
+    expect(text).toContain("after")
+  })
+})
