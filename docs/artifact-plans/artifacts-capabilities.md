@@ -287,7 +287,7 @@ strips or mis-renders these — emit warnings.
 
 **Renderer.** `document-renderer.tsx` — A4/letter preview. Source of
 truth is `DocumentAst` JSON; preview renders it directly and the user
-downloads the same JSON as `.md` (raw, pretty-printed) or `.docx`
+downloads the same JSON as `.md` (raw, pretty-printed), `.docx`, or `.pdf`
 (rendered server-side via `astToDocx`).
 
 **Schema** (`src/lib/document-ast/schema.ts`):
@@ -369,9 +369,15 @@ walks the AST collecting all `unsplash:keyword` strings, calls the shared
 `resolveQueries(keywords)`, and rewrites the AST in place. The validator
 returns the rewritten AST as `validation.content`.
 
-**Download.** Split-button:
+**Download.** Three-button split:
 - `.md` — the AST pretty-printed as JSON (the source).
 - `.docx` — `astToDocx(ast)` rendered through the `docx` library.
+- `.pdf` — `astToPdf(ast)` rendered through `@react-pdf/renderer`. Reuses
+  the same server-side mermaid + chart pipeline as DOCX. v1 limitations:
+  TOC entries are listed without page numbers (react-pdf has no
+  cross-reference primitive), internal anchor links render as plain
+  text, custom font registration not supported (Arial → Helvetica,
+  Times → Times-Roman, Courier → Courier).
 
 **Anti-patterns:**
 - Wrapping the JSON in markdown fences. Validator JSON-parses raw input.

@@ -6,7 +6,7 @@ export const documentArtifact = {
   type: "text/document" as const,
   label: "Document",
   summary:
-    "Formal deliverables (proposals, reports, book chapters, letters, white papers) authored as a structured JSON document tree — renders as an A4 preview and exports to .docx with native Word styling, tables, images, TOC, footnotes, and headers/footers.",
+    "Formal deliverables (proposals, reports, book chapters, letters, white papers) authored as a structured JSON document tree — renders as an A4 preview and exports to .docx, .pdf, or .md (all three render the same AST).",
   rules: `**text/document — Formal Deliverables**
 
 You are generating a formal document that someone will print, sign, send, archive, or submit. The reader is a client, executive, editor, regulator, or counterpart — not a developer scanning a README. Pick this type when the output is a **deliverable**: a proposal, an executive report, a book chapter, an official letter, a tender response, a legal memo, a research paper, or a white paper.
@@ -20,6 +20,8 @@ Output **a single JSON object** matching the \`DocumentAst\` schema described be
 - The entire response must be \`JSON.parse\`-able as-is.
 
 The renderer parses raw JSON. Any text before \`{\` or after the closing \`}\` will break the validator.
+
+The user can download this artifact as a Markdown file (raw AST), a Word document (.docx), or a PDF — all three render the same content. You don't need to do anything different to enable PDF export; the AST is the single source of truth.
 
 ## When to Use text/document vs. text/markdown vs. text/html
 
