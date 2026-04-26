@@ -95,12 +95,40 @@ function renderInline(
   }
 }
 
+function collectTocEntries(
+  blocks: BlockNode[],
+  maxLevel: number,
+  acc: Array<{ level: number; text: string }> = [],
+): Array<{ level: number; text: string }> {
+  for (const block of blocks) {
+    if (block.type === "heading" && block.level <= maxLevel) {
+      const text = block.children
+        .filter((c): c is Extract<InlineNode, { type: "text" }> => c.type === "text")
+        .map((c) => c.text)
+        .join("")
+      acc.push({ level: block.level, text })
+    } else if (block.type === "list") {
+      for (const item of block.items) {
+        collectTocEntries(item.children, maxLevel, acc)
+      }
+    } else if (block.type === "table") {
+      for (const row of block.rows) {
+        for (const cell of row.cells) collectTocEntries(cell.children, maxLevel, acc)
+      }
+    } else if (block.type === "blockquote") {
+      collectTocEntries(block.children, maxLevel, acc)
+    }
+  }
+  return acc
+}
+
 async function renderListAsync(
   node: Extract<BlockNode, { type: "list" }>,
   styles: PdfStyles,
   level: number,
   key: React.Key,
   footnotes: FootnoteSink,
+  tocEntries: Array<{ level: number; text: string }>,
 ): Promise<React.ReactNode> {
   const start = node.ordered && typeof node.startAt === "number" && node.startAt > 0 ? node.startAt : 1
   const bullet = BULLET_CHARS[Math.min(level, BULLET_CHARS.length - 1)]
@@ -128,6 +156,7 @@ async function renderListAsync(
           level + 1,
           `${i}-sub`,
           footnotes,
+          tocEntries,
         )
       : null
     return React.createElement(React.Fragment, { key: i }, [row, sub].filter(Boolean))
@@ -140,6 +169,7 @@ async function renderTableAsync(
   styles: PdfStyles,
   key: React.Key,
   footnotes: FootnoteSink,
+  tocEntries: Array<{ level: number; text: string }>,
 ): Promise<React.ReactNode> {
   // columnWidths come in dxa (twentieths of a point); react-pdf uses absolute
   // px-equivalent units, but the ratio is what matters for laying out cells
@@ -151,7 +181,7 @@ async function renderTableAsync(
   const rows = await Promise.all(node.rows.map(async (row, ri) => {
     const cells = await Promise.all(row.cells.map(async (cell, ci) => {
       const widthPct = colPercents[ci] ?? 100 / node.columnWidths.length
-      const cellChildren = await Promise.all(cell.children.map((b, bi) => renderBlock(b, styles, bi, footnotes)))
+      const cellChildren = await Promise.all(cell.children.map((b, bi) => renderBlock(b, styles, bi, footnotes, tocEntries)))
       return React.createElement(
         View,
         { key: ci, style: { ...styles.tableCell, width: `${widthPct}%` } },
@@ -168,6 +198,7 @@ async function renderBlock(
   styles: PdfStyles,
   key: React.Key,
   footnotes: FootnoteSink,
+  tocEntries: Array<{ level: number; text: string }>,
 ): Promise<React.ReactNode> {
   switch (node.type) {
     case "paragraph":
@@ -185,9 +216,9 @@ async function renderBlock(
       )
     }
     case "list":
-      return renderListAsync(node, styles, 0, key, footnotes)
+      return renderListAsync(node, styles, 0, key, footnotes, tocEntries)
     case "table":
-      return renderTableAsync(node, styles, key, footnotes)
+      return renderTableAsync(node, styles, key, footnotes, tocEntries)
     case "image": {
       const dataUrl = await fetchImageAsDataUrl(node.src)
       const children: React.ReactNode[] = [
@@ -204,7 +235,7 @@ async function renderBlock(
     }
     case "blockquote": {
       const childResults = await Promise.all(
-        node.children.map((b, bi) => renderBlock(b, styles, bi, footnotes)),
+        node.children.map((b, bi) => renderBlock(b, styles, bi, footnotes, tocEntries)),
       )
       const out: React.ReactNode[] = [...childResults]
       if (node.attribution) {
@@ -290,6 +321,23 @@ async function renderBlock(
         )
       }
     }
+    case "toc": {
+      const filtered = tocEntries.filter((e) => e.level <= node.maxLevel)
+      const rows: React.ReactNode[] = []
+      if (node.title) {
+        rows.push(React.createElement(Text, { key: "title", style: styles.h1 }, node.title))
+      }
+      filtered.forEach((entry, i) => {
+        rows.push(
+          React.createElement(
+            Text,
+            { key: i, style: { ...styles.paragraph, marginLeft: (entry.level - 1) * 12 } },
+            entry.text,
+          ),
+        )
+      })
+      return React.createElement(View, { key }, rows)
+    }
     default:
       // Other block types arrive in later tasks. Render an empty Text so
       // unknown blocks don't crash the layout during incremental rollout.
@@ -332,8 +380,9 @@ async function renderHeaderFooter(
   styles: PdfStyles,
   position: "top" | "bottom",
   footnotes: FootnoteSink,
+  tocEntries: Array<{ level: number; text: string }>,
 ): Promise<React.ReactNode> {
-  const children = await Promise.all(section.children.map((b, i) => renderBlock(b, styles, i, footnotes)))
+  const children = await Promise.all(section.children.map((b, i) => renderBlock(b, styles, i, footnotes, tocEntries)))
   return React.createElement(
     View,
     {
@@ -355,9 +404,10 @@ export async function astToPdf(ast: DocumentAst): Promise<Buffer> {
   const styles = buildStyles(ast.meta.font, ast.meta.fontSize ?? 12)
   const pageSize = ast.meta.pageSize === "a4" ? "A4" : "LETTER"
   const footnotes = newFootnoteSink()
-  const body = await Promise.all(ast.body.map((b, i) => renderBlock(b, styles, i, footnotes)))
-  const headerNode = ast.header ? await renderHeaderFooter(ast.header, styles, "top", footnotes) : null
-  const footerNode = ast.footer ? await renderHeaderFooter(ast.footer, styles, "bottom", footnotes) : null
+  const tocEntries = collectTocEntries(ast.body, 6)
+  const body = await Promise.all(ast.body.map((b, i) => renderBlock(b, styles, i, footnotes, tocEntries)))
+  const headerNode = ast.header ? await renderHeaderFooter(ast.header, styles, "top", footnotes, tocEntries) : null
+  const footerNode = ast.footer ? await renderHeaderFooter(ast.footer, styles, "bottom", footnotes, tocEntries) : null
   const bodyChildren: React.ReactNode[] = []
   if (headerNode) bodyChildren.push(headerNode)
   bodyChildren.push(React.createElement(View, { key: "body" }, body))
@@ -368,7 +418,7 @@ export async function astToPdf(ast: DocumentAst): Promise<Buffer> {
     const footnoteRows = await Promise.all(
       footnotes.entries.map(async (entryBlocks, i) => {
         const sub = await Promise.all(
-          entryBlocks.map((b, bi) => renderBlock(b, styles, bi, newFootnoteSink())),
+          entryBlocks.map((b, bi) => renderBlock(b, styles, bi, newFootnoteSink(), tocEntries)),
         )
         return React.createElement(
           View,

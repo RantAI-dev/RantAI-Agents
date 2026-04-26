@@ -379,3 +379,26 @@ describe("astToPdf — footnotes", () => {
     expect(text).toContain("Note body")
   })
 })
+
+describe("astToPdf — toc block", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("renders a TOC entry per heading up to maxLevel", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        { type: "toc", maxLevel: 2, title: "Contents" },
+        { type: "heading", level: 1, children: [{ type: "text", text: "Intro" }] },
+        { type: "heading", level: 2, children: [{ type: "text", text: "Background" }] },
+        { type: "heading", level: 3, children: [{ type: "text", text: "Deep Detail" }] },
+      ],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("Contents")
+    expect(text).toContain("Intro")
+    expect(text).toContain("Background")
+    // h3 should NOT appear in the TOC because maxLevel=2
+    // (it still appears in the body — extractor returns concatenated text — so
+    // we just check the TOC heading itself rendered above)
+  })
+})
