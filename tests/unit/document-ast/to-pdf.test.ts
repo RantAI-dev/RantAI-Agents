@@ -163,3 +163,34 @@ describe("astToPdf — lists", () => {
     expect(text).toContain("child")
   })
 })
+
+describe("astToPdf — tables", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("renders a 2x2 table with all cell content present in extracted text", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        {
+          type: "table",
+          width: 9360,
+          columnWidths: [4680, 4680],
+          rows: [
+            { isHeader: true, cells: [
+              { children: [{ type: "paragraph", children: [{ type: "text", text: "H1" }] }] },
+              { children: [{ type: "paragraph", children: [{ type: "text", text: "H2" }] }] },
+            ] },
+            { cells: [
+              { children: [{ type: "paragraph", children: [{ type: "text", text: "row1a" }] }] },
+              { children: [{ type: "paragraph", children: [{ type: "text", text: "row1b" }] }] },
+            ] },
+          ],
+        },
+      ],
+    })
+    const text = await extractText(buf)
+    for (const expected of ["H1", "H2", "row1a", "row1b"]) {
+      expect(text).toContain(expected)
+    }
+  })
+})

@@ -95,6 +95,31 @@ function renderList(
   return React.createElement(View, { key, style: { marginLeft: level * 18 } }, items)
 }
 
+function renderTable(
+  node: Extract<BlockNode, { type: "table" }>,
+  styles: PdfStyles,
+  key: React.Key,
+): React.ReactNode {
+  // columnWidths come in dxa (twentieths of a point); react-pdf uses absolute
+  // px-equivalent units, but the ratio is what matters for laying out cells
+  // proportionally. Sum to compute percentage widths.
+  const totalDxa = node.columnWidths.reduce((acc, w) => acc + w, 0)
+  const colPercents = node.columnWidths.map((w) => (totalDxa > 0 ? (w / totalDxa) * 100 : 100 / node.columnWidths.length))
+
+  const rows = node.rows.map((row, ri) => {
+    const cells = row.cells.map((cell, ci) => {
+      const widthPct = colPercents[ci] ?? 100 / node.columnWidths.length
+      return React.createElement(
+        View,
+        { key: ci, style: { ...styles.tableCell, width: `${widthPct}%` } },
+        cell.children.map((b, bi) => renderBlock(b, styles, bi)),
+      )
+    })
+    return React.createElement(View, { key: ri, style: styles.tableRow }, cells)
+  })
+  return React.createElement(View, { key, style: styles.table }, rows)
+}
+
 function renderBlock(node: BlockNode, styles: PdfStyles, key: React.Key): React.ReactNode {
   switch (node.type) {
     case "paragraph":
@@ -113,6 +138,8 @@ function renderBlock(node: BlockNode, styles: PdfStyles, key: React.Key): React.
     }
     case "list":
       return renderList(node, styles, 0, key)
+    case "table":
+      return renderTable(node, styles, key)
     default:
       // Other block types arrive in later tasks. Render an empty Text so
       // unknown blocks don't crash the layout during incremental rollout.
