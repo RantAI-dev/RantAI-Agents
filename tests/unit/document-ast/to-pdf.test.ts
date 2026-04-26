@@ -352,3 +352,30 @@ describe("astToPdf — header / footer / page numbers", () => {
     expect(text).toContain("body")
   })
 })
+
+describe("astToPdf — footnotes", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("renders an end-of-document footnotes section with marker references", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        {
+          type: "paragraph",
+          children: [
+            { type: "text", text: "Body with note" },
+            {
+              type: "footnote",
+              children: [
+                { type: "paragraph", children: [{ type: "text", text: "Note body" }] },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("Body with note")
+    expect(text).toContain("Note body")
+  })
+})

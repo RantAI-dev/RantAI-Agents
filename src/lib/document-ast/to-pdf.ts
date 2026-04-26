@@ -13,6 +13,22 @@ const BULLET_CHARS = ["•", "◦", "▪"] as const
 
 const PLACEHOLDER_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 
+interface FootnoteSink {
+  push: (blocks: BlockNode[]) => number
+  entries: BlockNode[][]
+}
+
+function newFootnoteSink(): FootnoteSink {
+  const entries: BlockNode[][] = []
+  return {
+    entries,
+    push: (blocks) => {
+      entries.push(blocks)
+      return entries.length // 1-based marker
+    },
+  }
+}
+
 async function fetchImageAsDataUrl(src: string): Promise<string> {
   if (src.startsWith("data:")) return src
   try {
@@ -39,7 +55,12 @@ function inlineStyle(node: Extract<InlineNode, { type: "text" }>, styles: PdfSty
   return style
 }
 
-function renderInline(node: InlineNode, styles: PdfStyles, key: React.Key): React.ReactNode {
+function renderInline(
+  node: InlineNode,
+  styles: PdfStyles,
+  key: React.Key,
+  footnotes: FootnoteSink,
+): React.ReactNode {
   switch (node.type) {
     case "text":
       return React.createElement(Text, { key, style: inlineStyle(node, styles) }, node.text)
@@ -47,14 +68,14 @@ function renderInline(node: InlineNode, styles: PdfStyles, key: React.Key): Reac
       return React.createElement(
         Link,
         { key, src: node.href },
-        node.children.map((c, i) => renderInline(c, styles, i)),
+        node.children.map((c, i) => renderInline(c, styles, i, footnotes)),
       )
     case "anchor":
       // v1: anchors render as plain text — internal jumps not supported.
       return React.createElement(
         React.Fragment,
         { key },
-        node.children.map((c, i) => renderInline(c, styles, i)),
+        node.children.map((c, i) => renderInline(c, styles, i, footnotes)),
       )
     case "lineBreak":
       return React.createElement(Text, { key }, "\n")
@@ -65,9 +86,10 @@ function renderInline(node: InlineNode, styles: PdfStyles, key: React.Key): Reac
         key,
         render: ({ pageNumber }: { pageNumber: number }) => `${pageNumber}`,
       })
-    case "footnote":
-      // Wired in Task 13.
-      return React.createElement(Text, { key, style: styles.footnoteMarker }, "*")
+    case "footnote": {
+      const marker = footnotes.push(node.children)
+      return React.createElement(Text, { key, style: styles.footnoteMarker }, `${marker}`)
+    }
     default:
       return null
   }
@@ -78,6 +100,7 @@ async function renderListAsync(
   styles: PdfStyles,
   level: number,
   key: React.Key,
+  footnotes: FootnoteSink,
 ): Promise<React.ReactNode> {
   const start = node.ordered && typeof node.startAt === "number" && node.startAt > 0 ? node.startAt : 1
   const bullet = BULLET_CHARS[Math.min(level, BULLET_CHARS.length - 1)]
@@ -94,7 +117,7 @@ async function renderListAsync(
         Text,
         { style: { flex: 1 } },
         firstParagraph
-          ? firstParagraph.children.map((c, j) => renderInline(c, styles, j))
+          ? firstParagraph.children.map((c, j) => renderInline(c, styles, j, footnotes))
           : "",
       ),
     )
@@ -104,6 +127,7 @@ async function renderListAsync(
           styles,
           level + 1,
           `${i}-sub`,
+          footnotes,
         )
       : null
     return React.createElement(React.Fragment, { key: i }, [row, sub].filter(Boolean))
@@ -115,6 +139,7 @@ async function renderTableAsync(
   node: Extract<BlockNode, { type: "table" }>,
   styles: PdfStyles,
   key: React.Key,
+  footnotes: FootnoteSink,
 ): Promise<React.ReactNode> {
   // columnWidths come in dxa (twentieths of a point); react-pdf uses absolute
   // px-equivalent units, but the ratio is what matters for laying out cells
@@ -126,7 +151,7 @@ async function renderTableAsync(
   const rows = await Promise.all(node.rows.map(async (row, ri) => {
     const cells = await Promise.all(row.cells.map(async (cell, ci) => {
       const widthPct = colPercents[ci] ?? 100 / node.columnWidths.length
-      const cellChildren = await Promise.all(cell.children.map((b, bi) => renderBlock(b, styles, bi)))
+      const cellChildren = await Promise.all(cell.children.map((b, bi) => renderBlock(b, styles, bi, footnotes)))
       return React.createElement(
         View,
         { key: ci, style: { ...styles.tableCell, width: `${widthPct}%` } },
@@ -142,26 +167,27 @@ async function renderBlock(
   node: BlockNode,
   styles: PdfStyles,
   key: React.Key,
+  footnotes: FootnoteSink,
 ): Promise<React.ReactNode> {
   switch (node.type) {
     case "paragraph":
       return React.createElement(
         Text,
         { key, style: styles.paragraph },
-        node.children.map((c, i) => renderInline(c, styles, i)),
+        node.children.map((c, i) => renderInline(c, styles, i, footnotes)),
       )
     case "heading": {
       const styleKey = HEADING_STYLE_KEYS[node.level - 1] ?? HEADING_STYLE_KEYS[5]
       return React.createElement(
         Text,
         { key, style: styles[styleKey] },
-        node.children.map((c, i) => renderInline(c, styles, i)),
+        node.children.map((c, i) => renderInline(c, styles, i, footnotes)),
       )
     }
     case "list":
-      return renderListAsync(node, styles, 0, key)
+      return renderListAsync(node, styles, 0, key, footnotes)
     case "table":
-      return renderTableAsync(node, styles, key)
+      return renderTableAsync(node, styles, key, footnotes)
     case "image": {
       const dataUrl = await fetchImageAsDataUrl(node.src)
       const children: React.ReactNode[] = [
@@ -178,7 +204,7 @@ async function renderBlock(
     }
     case "blockquote": {
       const childResults = await Promise.all(
-        node.children.map((b, bi) => renderBlock(b, styles, bi)),
+        node.children.map((b, bi) => renderBlock(b, styles, bi, footnotes)),
       )
       const out: React.ReactNode[] = [...childResults]
       if (node.attribution) {
@@ -305,8 +331,9 @@ async function renderHeaderFooter(
   section: NonNullable<DocumentAst["header"] | DocumentAst["footer"]>,
   styles: PdfStyles,
   position: "top" | "bottom",
+  footnotes: FootnoteSink,
 ): Promise<React.ReactNode> {
-  const children = await Promise.all(section.children.map((b, i) => renderBlock(b, styles, i)))
+  const children = await Promise.all(section.children.map((b, i) => renderBlock(b, styles, i, footnotes)))
   return React.createElement(
     View,
     {
@@ -327,12 +354,35 @@ async function renderHeaderFooter(
 export async function astToPdf(ast: DocumentAst): Promise<Buffer> {
   const styles = buildStyles(ast.meta.font, ast.meta.fontSize ?? 12)
   const pageSize = ast.meta.pageSize === "a4" ? "A4" : "LETTER"
-  const body = await Promise.all(ast.body.map((b, i) => renderBlock(b, styles, i)))
-  const headerNode = ast.header ? await renderHeaderFooter(ast.header, styles, "top") : null
-  const footerNode = ast.footer ? await renderHeaderFooter(ast.footer, styles, "bottom") : null
+  const footnotes = newFootnoteSink()
+  const body = await Promise.all(ast.body.map((b, i) => renderBlock(b, styles, i, footnotes)))
+  const headerNode = ast.header ? await renderHeaderFooter(ast.header, styles, "top", footnotes) : null
+  const footerNode = ast.footer ? await renderHeaderFooter(ast.footer, styles, "bottom", footnotes) : null
   const bodyChildren: React.ReactNode[] = []
   if (headerNode) bodyChildren.push(headerNode)
   bodyChildren.push(React.createElement(View, { key: "body" }, body))
+
+  // Footnotes section at end of body if any were collected.
+  // Each entry uses a fresh sink so nested footnotes inside the entry don't recurse.
+  if (footnotes.entries.length > 0) {
+    const footnoteRows = await Promise.all(
+      footnotes.entries.map(async (entryBlocks, i) => {
+        const sub = await Promise.all(
+          entryBlocks.map((b, bi) => renderBlock(b, styles, bi, newFootnoteSink())),
+        )
+        return React.createElement(
+          View,
+          { key: i, style: styles.footnoteEntry },
+          React.createElement(Text, { key: "marker", style: styles.footnoteMarker }, `${i + 1} `),
+          React.createElement(View, { key: "body", style: { flex: 1 } }, sub),
+        )
+      }),
+    )
+    bodyChildren.push(
+      React.createElement(View, { key: "footnotes-section", style: styles.footnoteSeparator }, footnoteRows),
+    )
+  }
+
   if (footerNode) bodyChildren.push(footerNode)
   const pages: React.ReactNode[] = []
   if (ast.coverPage) {
