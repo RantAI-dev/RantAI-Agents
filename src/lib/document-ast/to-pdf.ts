@@ -65,7 +65,8 @@ async function fetchImageAsDataUrl(src: string): Promise<string> {
     const buf = Buffer.from(await res.arrayBuffer())
     const contentType = res.headers.get("content-type") ?? "image/png"
     return `data:${contentType};base64,${buf.toString("base64")}`
-  } catch {
+  } catch (err) {
+    console.warn("[to-pdf] image fetch failed, substituting placeholder:", err)
     return `data:image/png;base64,${PLACEHOLDER_PNG_BASE64}`
   }
 }
@@ -316,7 +317,7 @@ async function renderBlock(
         console.error("[to-pdf] mermaid render failed:", err)
         return React.createElement(
           Text,
-          { key, style: { ...styles.paragraph, fontFamily: "Helvetica-Oblique", color: "#6B7280" } },
+          { key, style: { ...styles.paragraph, ...styles.italic, color: "#6B7280" } },
           `[diagram failed to render${node.caption ? `: ${node.caption}` : ""}]`,
         )
       }
@@ -344,7 +345,7 @@ async function renderBlock(
         console.error("[to-pdf] chart render failed:", err)
         return React.createElement(
           Text,
-          { key, style: { ...styles.paragraph, fontFamily: "Helvetica-Oblique", color: "#6B7280" } },
+          { key, style: { ...styles.paragraph, ...styles.italic, color: "#6B7280" } },
           `[chart failed to render${node.caption ? `: ${node.caption}` : ""}]`,
         )
       }
