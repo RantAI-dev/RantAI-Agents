@@ -6,6 +6,7 @@ import { buildStyles, type PdfStyles } from "./to-pdf-styles"
 import { mermaidToSvg } from "@/lib/rendering/server/mermaid-to-svg"
 import { svgToPng } from "@/lib/rendering/server/svg-to-png"
 import { resizeSvg } from "@/lib/rendering/resize-svg"
+import { chartToSvg } from "@/lib/rendering/chart-to-svg"
 
 const HEADING_STYLE_KEYS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const
 const BULLET_CHARS = ["•", "◦", "▪"] as const
@@ -231,6 +232,34 @@ async function renderBlock(
           Text,
           { key, style: { ...styles.paragraph, fontFamily: "Helvetica-Oblique", color: "#6B7280" } },
           `[diagram failed to render${node.caption ? `: ${node.caption}` : ""}]`,
+        )
+      }
+    }
+    case "chart": {
+      const w = node.width ?? 1200
+      const h = node.height ?? 600
+      try {
+        const rawSvg = chartToSvg(node.chart, w, h)
+        const sized = resizeSvg(rawSvg, w, h)
+        const pngBuffer = await svgToPng(sized, w, h)
+        const dataUrl = `data:image/png;base64,${pngBuffer.toString("base64")}`
+        const children: React.ReactNode[] = [
+          React.createElement(Image, {
+            key: "img",
+            src: dataUrl,
+            style: { ...styles.image, width: 480, height: 240 },
+          }),
+        ]
+        if (node.caption) {
+          children.push(React.createElement(Text, { key: "cap", style: styles.caption }, node.caption))
+        }
+        return React.createElement(View, { key }, children)
+      } catch (err) {
+        console.error("[to-pdf] chart render failed:", err)
+        return React.createElement(
+          Text,
+          { key, style: { ...styles.paragraph, fontFamily: "Helvetica-Oblique", color: "#6B7280" } },
+          `[chart failed to render${node.caption ? `: ${node.caption}` : ""}]`,
         )
       }
     }

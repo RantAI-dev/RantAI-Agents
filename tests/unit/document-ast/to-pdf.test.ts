@@ -294,3 +294,23 @@ describe("astToPdf — mermaid block", () => {
     expect(buf.length).toBeGreaterThan(500)
   })
 })
+
+describe("astToPdf — chart block", () => {
+  const meta = { title: "T", pageSize: "letter" as const, orientation: "portrait" as const, font: "Arial", fontSize: 12, showPageNumbers: false }
+
+  it("embeds a chart image and surfaces the caption", async () => {
+    const buf = await astToPdf({
+      meta,
+      body: [
+        {
+          type: "chart",
+          chart: { type: "bar", data: [{ label: "A", value: 1 }, { label: "B", value: 2 }] },
+          caption: "Bar caption",
+        },
+      ],
+    })
+    const text = await extractText(buf)
+    expect(text).toContain("Bar caption")
+    expect(buf.length).toBeGreaterThan(2_000)
+  })
+})
