@@ -15,6 +15,7 @@
 // the fix is to add the name to the list below.
 
 import { vi } from "vitest"
+import "@testing-library/jest-dom/vitest"
 
 const ICON_NAMES = [
   // registry.ts (Phase 7)
@@ -29,13 +30,19 @@ const ICON_NAMES = [
   "FilePenLine", "AngleDoubleRight",
   // sheet-spec-view.tsx
   "FunctionSquare", "Download",
+  // reasoning-block.tsx
+  "Brain",
 ] as const
+
+const React = await import("react")
 
 const stubModule: Record<string, unknown> = {}
 for (const name of ICON_NAMES) {
-  // Use a named function so React can render it as a component AND
-  // non-rendering tests can still treat it as a truthy object.
-  const fn = () => null
+  // Render a <span> that forwards props (role, aria-label, className, …)
+  // so DOM-querying tests can find the icon by role/name. Non-rendering
+  // tests still see a truthy named function.
+  const fn = (props: Record<string, unknown>) =>
+    React.createElement("span", { "data-icon": name, ...props })
   ;(fn as any).displayName = name
   stubModule[name] = fn
 }
