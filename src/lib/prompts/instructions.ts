@@ -4,7 +4,10 @@
  */
 
 import { CANVAS_TYPE_LABELS } from "./artifacts"
-import { assembleArtifactContext } from "./artifacts/context"
+import {
+  assembleArtifactContext,
+  assembleAllArtifactsDetailed,
+} from "./artifacts/context"
 
 export { CANVAS_TYPE_LABELS } from "./artifacts"
 
@@ -33,8 +36,9 @@ export function buildToolInstruction(
 
   if (toolNames.includes("create_artifact")) {
     if (canvasMode === true || canvasMode === "auto") {
-      // Auto mode: inject summary of all types
-      instruction += `\n\n## Canvas Mode (ACTIVE)\nThe user has enabled Canvas mode. You MUST use the create_artifact tool for your response content. Render your output as a live artifact in the preview panel instead of inline text. ${assembleArtifactContext(null, "summary")}\n\n${DESIGN_QUALITY_REMINDER}`
+      // Auto mode: inject summary of all types (so the LLM can pick) +
+      // full rules for every type (so the LLM can build any of them).
+      instruction += `\n\n## Canvas Mode (ACTIVE)\nThe user has enabled Canvas mode. You MUST use the create_artifact tool for your response content. Render your output as a live artifact in the preview panel instead of inline text. ${assembleArtifactContext(null, "summary")}\n\n${assembleAllArtifactsDetailed()}\n\n${DESIGN_QUALITY_REMINDER}`
     } else if (
       typeof canvasMode === "string" &&
       canvasMode in CANVAS_TYPE_LABELS
@@ -43,8 +47,13 @@ export function buildToolInstruction(
       const label = CANVAS_TYPE_LABELS[canvasMode]
       instruction += `\n\n## Canvas Mode (ACTIVE — ${label})\nThe user has enabled Canvas mode with a specific artifact type. You MUST use the create_artifact tool with type="${canvasMode}". The user wants a ${label} artifact. Render your output as a live artifact in the preview panel instead of inline text.\n\n${assembleArtifactContext(canvasMode, "full")}\n\n${DESIGN_QUALITY_REMINDER}`
     } else {
-      // No canvas mode: inject summary with usage guidance
-      instruction += `\n\n## Artifacts\nWhen creating substantial content (more than 15 lines of code, full HTML pages, React components, SVG graphics, diagrams, or long documents), use the create_artifact tool to render it in a live preview panel. Keep short code snippets, brief explanations, and simple answers inline in your response. ${assembleArtifactContext(null, "summary")}\n\n${DESIGN_QUALITY_REMINDER}`
+      // No canvas mode: inject summary (so the LLM picks the right type)
+      // PLUS full rules for every type (so it can actually build them).
+      // Mirrors the Claude.ai skill pattern: full skill content in
+      // context once a skill is triggered. Token cost is significant
+      // (~15k tokens) but smaller models reliably fail on complex types
+      // (text/document especially) without the full rules.
+      instruction += `\n\n## Artifacts\nWhen creating substantial content (more than 15 lines of code, full HTML pages, React components, SVG graphics, diagrams, or long documents), use the create_artifact tool to render it in a live preview panel. Keep short code snippets, brief explanations, and simple answers inline in your response. ${assembleArtifactContext(null, "summary")}\n\n${assembleAllArtifactsDetailed()}\n\n${DESIGN_QUALITY_REMINDER}`
     }
 
     if (toolNames.includes("update_artifact")) {
