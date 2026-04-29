@@ -44,6 +44,7 @@ import {
   type ReasoningState,
   type PersistedReasoning,
 } from "./transports/reasoning"
+import { createThinkTagParser, type ThinkTagParser } from "./transports/think-tag-parser"
 import { QuickSuggestions } from "./quick-suggestions"
 import { MessageSources, Source } from "./message-sources"
 import { ConversationExport } from "./conversation-export"
@@ -1946,6 +1947,13 @@ export function ChatWorkspace({
       }
       const assistantMsgId = crypto.randomUUID()
 
+      // Per-stream parsers for synthetic <think>…</think> tags. Keyed by
+      // assistant message id. Local to this sendMessage call so each new
+      // outbound message starts with a fresh state machine — parser state
+      // MUST NOT survive across messages.
+      const thinkParsers = new Map<string, ThinkTagParser>()
+      const nativeReasoningSeen = new Set<string>()
+
       // Store attachment info for display on user message bubble
       if (attachments && attachments.length > 0) {
         setMessageAttachments(prev => ({ ...prev, [userMessage.id]: attachments }))
@@ -2180,6 +2188,7 @@ export function ChatWorkspace({
                   break
                 case "reasoning-start": {
                   const messageId = (part.id as string | undefined) ?? assistantMsgId
+                  nativeReasoningSeen.add(messageId)
                   setReasoningByMessageId((s) =>
                     reduceReasoningEvents(s, { type: "reasoning-start", messageId, now: Date.now() }),
                   )
@@ -2205,9 +2214,61 @@ export function ChatWorkspace({
                 case "thinking-done":
                   // No-op — we use reasoning-end (carries the part id) for finalization.
                   break
-                case "text-delta":
-                  assistantContent += (part.delta as string) || ""
+                case "text-delta": {
+                  const delta = (part.delta as string) || ""
+                  if (!delta) break
+
+                  // Skip synthetic parsing if native reasoning is already in
+                  // flight for this message — the native channel wins. Forward
+                  // the delta straight to the bubble.
+                  if (nativeReasoningSeen.has(assistantMsgId)) {
+                    assistantContent += delta
+                    break
+                  }
+
+                  // Lazy-create parser for this message.
+                  let parser = thinkParsers.get(assistantMsgId)
+                  if (!parser) {
+                    parser = createThinkTagParser()
+                    thinkParsers.set(assistantMsgId, parser)
+                  }
+
+                  // Apply parsed events IN ORDER — this is what guarantees
+                  // durationMs is computed AFTER the final reasoning chars are
+                  // appended, even when a single chunk straddles end-of-think.
+                  const parsed = parser.feed(delta)
+                  for (const ev of parsed.events) {
+                    if (ev.type === "text") {
+                      assistantContent += ev.chars
+                    } else if (ev.type === "reasoning-start") {
+                      setReasoningByMessageId((s) =>
+                        reduceReasoningEvents(s, {
+                          type: "reasoning-start",
+                          messageId: assistantMsgId,
+                          now: Date.now(),
+                        }),
+                      )
+                    } else if (ev.type === "reasoning-delta") {
+                      setReasoningByMessageId((s) =>
+                        reduceReasoningEvents(s, {
+                          type: "reasoning-delta",
+                          messageId: assistantMsgId,
+                          delta: ev.chars,
+                        }),
+                      )
+                    } else {
+                      // reasoning-end
+                      setReasoningByMessageId((s) =>
+                        reduceReasoningEvents(s, {
+                          type: "reasoning-end",
+                          messageId: assistantMsgId,
+                          now: Date.now(),
+                        }),
+                      )
+                    }
+                  }
                   break
+                }
                 case "source":
                   // Provider/source citation event (non-breaking, optional)
                   // Kept for compatibility; primary source payload still uses `sources`.
@@ -2478,6 +2539,45 @@ export function ChatWorkspace({
         }
         } // end else (standard SSE streaming mode)
 
+        // Drain any pending <think> parser state. Flush events must
+        // apply BEFORE forceFinishReasoning below so any pending
+        // reasoning chars get into state before durationMs is computed.
+        for (const [messageId, parser] of thinkParsers) {
+          if (nativeReasoningSeen.has(messageId)) continue
+          const drained = parser.flush()
+          for (const ev of drained.events) {
+            if (ev.type === "text") {
+              assistantContent += ev.chars
+            } else if (ev.type === "reasoning-start") {
+              setReasoningByMessageId((s) =>
+                reduceReasoningEvents(s, {
+                  type: "reasoning-start",
+                  messageId,
+                  now: Date.now(),
+                }),
+              )
+            } else if (ev.type === "reasoning-delta") {
+              setReasoningByMessageId((s) =>
+                reduceReasoningEvents(s, {
+                  type: "reasoning-delta",
+                  messageId,
+                  delta: ev.chars,
+                }),
+              )
+            } else {
+              // reasoning-end (synthetic, when stream cut mid-thinking)
+              setReasoningByMessageId((s) =>
+                reduceReasoningEvents(s, {
+                  type: "reasoning-end",
+                  messageId,
+                  now: Date.now(),
+                }),
+              )
+            }
+          }
+        }
+        thinkParsers.clear()
+
         setIsStreaming(false)
         setReasoningByMessageId((s) => forceFinishReasoning(s, Date.now()))
 
@@ -2618,12 +2718,94 @@ export function ChatWorkspace({
 
         // Handle user-initiated abort — keep partial content
         if (err instanceof DOMException && err.name === "AbortError") {
+          // Drain any pending <think> parser state. Flush events must
+          // apply BEFORE forceFinishReasoning below so any pending
+          // reasoning chars get into state before durationMs is computed.
+          // assistantContent is no longer in scope here (catch block); any
+          // tail text the parser emits on flush is dropped — acceptable
+          // because the user already saw the partial text on screen.
+          for (const [messageId, parser] of thinkParsers) {
+            if (nativeReasoningSeen.has(messageId)) continue
+            const drained = parser.flush()
+            for (const ev of drained.events) {
+              if (ev.type === "text") {
+                // intentional drop — see comment above
+              } else if (ev.type === "reasoning-start") {
+                setReasoningByMessageId((s) =>
+                  reduceReasoningEvents(s, {
+                    type: "reasoning-start",
+                    messageId,
+                    now: Date.now(),
+                  }),
+                )
+              } else if (ev.type === "reasoning-delta") {
+                setReasoningByMessageId((s) =>
+                  reduceReasoningEvents(s, {
+                    type: "reasoning-delta",
+                    messageId,
+                    delta: ev.chars,
+                  }),
+                )
+              } else {
+                // reasoning-end (synthetic, when stream cut mid-thinking)
+                setReasoningByMessageId((s) =>
+                  reduceReasoningEvents(s, {
+                    type: "reasoning-end",
+                    messageId,
+                    now: Date.now(),
+                  }),
+                )
+              }
+            }
+          }
+          thinkParsers.clear()
           setIsStreaming(false)
           setReasoningByMessageId((s) => forceFinishReasoning(s, Date.now()))
           return
         }
 
         console.error("Chat error:", err)
+        // Drain any pending <think> parser state. Flush events must
+        // apply BEFORE forceFinishReasoning below so any pending
+        // reasoning chars get into state before durationMs is computed.
+        // assistantContent is no longer in scope here (catch block); any
+        // tail text the parser emits on flush is dropped — acceptable
+        // because the user already saw the partial text on screen.
+        for (const [messageId, parser] of thinkParsers) {
+          if (nativeReasoningSeen.has(messageId)) continue
+          const drained = parser.flush()
+          for (const ev of drained.events) {
+            if (ev.type === "text") {
+              // intentional drop — see comment above
+            } else if (ev.type === "reasoning-start") {
+              setReasoningByMessageId((s) =>
+                reduceReasoningEvents(s, {
+                  type: "reasoning-start",
+                  messageId,
+                  now: Date.now(),
+                }),
+              )
+            } else if (ev.type === "reasoning-delta") {
+              setReasoningByMessageId((s) =>
+                reduceReasoningEvents(s, {
+                  type: "reasoning-delta",
+                  messageId,
+                  delta: ev.chars,
+                }),
+              )
+            } else {
+              // reasoning-end (synthetic, when stream cut mid-thinking)
+              setReasoningByMessageId((s) =>
+                reduceReasoningEvents(s, {
+                  type: "reasoning-end",
+                  messageId,
+                  now: Date.now(),
+                }),
+              )
+            }
+          }
+        }
+        thinkParsers.clear()
         setIsStreaming(false)
         setReasoningByMessageId((s) => forceFinishReasoning(s, Date.now()))
 
