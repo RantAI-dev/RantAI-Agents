@@ -5,6 +5,7 @@ import {
   normalizeSerializedChatSession,
   type SerializedChatSession,
 } from "@/features/conversations/components/chat/pages/chat-session-data"
+import type { PersistedReasoning } from "@/features/conversations/components/chat/transports/reasoning"
 
 // Edit history entry for versioning
 interface EditHistoryEntry {
@@ -54,10 +55,7 @@ export interface ChatMessage {
       chunkCount?: number
       fileId?: string
     }>
-    reasoning?: {
-      text: string
-      durationMs: number
-    }
+    reasoning?: PersistedReasoning
   } | null
 }
 

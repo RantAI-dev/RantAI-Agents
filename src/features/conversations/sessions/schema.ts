@@ -44,6 +44,11 @@ export const DashboardChatSessionMessagesBodySchema = z.object({
         )
         .optional(),
       metadata: z.record(z.unknown()).optional(),
+      // Inferred shape matches `PersistedReasoning` from
+      // `@/features/conversations/components/chat/transports/reasoning`.
+      // Kept as a hand-rolled Zod schema so request validation remains the
+      // source of truth at the API boundary; deriving TS from Zod here
+      // would be a larger refactor (z.infer can't pull a hand-written type).
       reasoning: z
         .object({
           text: z.string(),

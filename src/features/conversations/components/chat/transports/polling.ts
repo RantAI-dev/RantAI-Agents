@@ -15,6 +15,12 @@ export function reduceEmployeePollEvents(params: {
   assistantContent: string
   toolCalls: TransportToolCallMap
   reasoning: ReasoningState
+  /**
+   * Fallback messageId for reasoning events that don't carry an `id`. The
+   * SSE / polling transports both bind reasoning to the in-flight assistant
+   * message id when the runtime doesn't emit a stable part id.
+   */
+  assistantMessageId: string
   now?: () => number
 }): {
   assistantContent: string
@@ -25,6 +31,7 @@ export function reduceEmployeePollEvents(params: {
   let receivedAgentDone = false
   let reasoning = params.reasoning
   const now = params.now ?? (() => Date.now())
+  const fallbackId = params.assistantMessageId
 
   for (const evt of params.events) {
     switch (evt.type) {
@@ -34,7 +41,7 @@ export function reduceEmployeePollEvents(params: {
       case "reasoning-start":
         reasoning = reduceReasoningEvents(reasoning, {
           type: "reasoning-start",
-          messageId: (evt.data.id as string | undefined) ?? "_pending",
+          messageId: (evt.data.id as string | undefined) ?? fallbackId,
           now: now(),
         })
         break
@@ -43,7 +50,7 @@ export function reduceEmployeePollEvents(params: {
         if (delta) {
           reasoning = reduceReasoningEvents(reasoning, {
             type: "reasoning-delta",
-            messageId: (evt.data.id as string | undefined) ?? "_pending",
+            messageId: (evt.data.id as string | undefined) ?? fallbackId,
             delta,
           })
         }
@@ -52,7 +59,7 @@ export function reduceEmployeePollEvents(params: {
       case "reasoning-end":
         reasoning = reduceReasoningEvents(reasoning, {
           type: "reasoning-end",
-          messageId: (evt.data.id as string | undefined) ?? "_pending",
+          messageId: (evt.data.id as string | undefined) ?? fallbackId,
           now: now(),
         })
         break

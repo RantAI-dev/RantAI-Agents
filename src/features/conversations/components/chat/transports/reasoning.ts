@@ -12,6 +12,16 @@ export interface ReasoningEntry {
   durationMs?: number
 }
 
+/**
+ * Wire/storage shape for reasoning that persists across history reload.
+ * Distinct from `ReasoningEntry` (which carries live state like `finished`
+ * and `startedAt` — those are stream-time only and not persisted).
+ */
+export interface PersistedReasoning {
+  text: string
+  durationMs: number
+}
+
 export type ReasoningState = Map<string, ReasoningEntry>
 
 export type ReasoningEvent =

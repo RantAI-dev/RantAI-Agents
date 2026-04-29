@@ -28,6 +28,7 @@ import type {
   DashboardChatSessionArtifactInput,
   DashboardChatSessionUpdateInput,
 } from "./schema"
+import type { PersistedReasoning } from "@/features/conversations/components/chat/transports/reasoning"
 
 export interface ServiceError {
   status: number
@@ -362,7 +363,7 @@ export async function addDashboardChatSessionMessages(params: {
       editHistory?: Array<{ content: string; assistantResponse?: string; editedAt: string }>
       sources?: Array<{ title: string; content: string; similarity?: number }>
       metadata?: Record<string, unknown>
-      reasoning?: { text: string; durationMs: number }
+      reasoning?: PersistedReasoning
     }) => ({
       id: message.id,
       sessionId: params.sessionId,

@@ -42,6 +42,7 @@ import {
   reduceReasoningEvents,
   forceFinishReasoning,
   type ReasoningState,
+  type PersistedReasoning,
 } from "./transports/reasoning"
 import { QuickSuggestions } from "./quick-suggestions"
 import { MessageSources, Source } from "./message-sources"
@@ -465,8 +466,7 @@ function MessagesArea({
               isLastMessage &&
               message.role === "assistant" &&
               !rawContent &&
-              !reasoningByMessageId.has(message.id) &&
-              !reasoningByMessageId.has("_pending")
+              !reasoningByMessageId.has(message.id)
             const isStreamingMessage =
               isStreaming && isLastMessage && message.role === "assistant"
             const sources = messageSources[message.id] || []
@@ -561,10 +561,10 @@ function MessagesArea({
                       })()}
 
                       {!isUser && (() => {
-                        const live = reasoningByMessageId.get(message.id) ?? reasoningByMessageId.get("_pending")
+                        const live = reasoningByMessageId.get(message.id)
                         const persisted = (() => {
                           // Hydrate from message.metadata.reasoning on history reload.
-                          const meta = (message as unknown as { metadata?: { reasoning?: { text: string; durationMs: number } } }).metadata
+                          const meta = (message as unknown as { metadata?: { reasoning?: PersistedReasoning } }).metadata
                           return meta?.reasoning
                         })()
                         if (live) {
@@ -1205,8 +1205,7 @@ export function ChatWorkspace({
         // so the persistence layer (use-chat-sessions syncMessages) can
         // forward it as the top-level `reasoning` field on the POST.
         const reasoningSnapshot = reasoningByMessageIdRef.current
-        const reasoningEntry =
-          reasoningSnapshot.get(message.message.id) ?? reasoningSnapshot.get("_pending")
+        const reasoningEntry = reasoningSnapshot.get(message.message.id)
         const persistedReasoning =
           reasoningEntry && reasoningEntry.text.length > 0
             ? { text: reasoningEntry.text, durationMs: reasoningEntry.durationMs ?? 0 }
@@ -2073,6 +2072,7 @@ export function ChatWorkspace({
               assistantContent,
               toolCalls,
               reasoning: pollReasoning,
+              assistantMessageId: assistantMsgId,
             })
             assistantContent = pollReduced.assistantContent
             if (pollReduced.reasoning !== pollReasoning) {
@@ -2179,14 +2179,14 @@ export function ChatWorkspace({
                   // reasoning blocks below carry the actual content.
                   break
                 case "reasoning-start": {
-                  const messageId = (part.id as string | undefined) ?? "_pending"
+                  const messageId = (part.id as string | undefined) ?? assistantMsgId
                   setReasoningByMessageId((s) =>
                     reduceReasoningEvents(s, { type: "reasoning-start", messageId, now: Date.now() }),
                   )
                   break
                 }
                 case "reasoning-delta": {
-                  const messageId = (part.id as string | undefined) ?? "_pending"
+                  const messageId = (part.id as string | undefined) ?? assistantMsgId
                   const delta = (part.delta as string) ?? ""
                   if (delta) {
                     setReasoningByMessageId((s) =>
@@ -2196,7 +2196,7 @@ export function ChatWorkspace({
                   break
                 }
                 case "reasoning-end": {
-                  const messageId = (part.id as string | undefined) ?? "_pending"
+                  const messageId = (part.id as string | undefined) ?? assistantMsgId
                   setReasoningByMessageId((s) =>
                     reduceReasoningEvents(s, { type: "reasoning-end", messageId, now: Date.now() }),
                   )
@@ -2207,18 +2207,6 @@ export function ChatWorkspace({
                   break
                 case "text-delta":
                   assistantContent += (part.delta as string) || ""
-                  // First text token — if we have a _pending reasoning entry, rebind it
-                  // to the streaming message id so renderer mounts under the right msg.
-                  if (assistantMsgId) {
-                    setReasoningByMessageId((s) => {
-                      if (!s.has("_pending")) return s
-                      const next = new Map(s)
-                      const entry = next.get("_pending")!
-                      next.delete("_pending")
-                      next.set(assistantMsgId, entry)
-                      return next
-                    })
-                  }
                   break
                 case "source":
                   // Provider/source citation event (non-breaking, optional)
@@ -2561,8 +2549,7 @@ export function ChatWorkspace({
           // the ref — React state for setReasoningByMessageId may not have
           // flushed yet at this point in the same tick.
           const reasoningSnapshot = reasoningByMessageIdRef.current
-          const reasoningEntry =
-            reasoningSnapshot.get(assistantMsgId) ?? reasoningSnapshot.get("_pending")
+          const reasoningEntry = reasoningSnapshot.get(assistantMsgId)
           const persistedReasoning =
             reasoningEntry && reasoningEntry.text.length > 0
               ? { text: reasoningEntry.text, durationMs: reasoningEntry.durationMs ?? 0 }

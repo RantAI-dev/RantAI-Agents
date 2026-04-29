@@ -56,11 +56,9 @@ export const ReasoningBlock = memo(function ReasoningBlock({
         {finished ? (
           <Brain className="h-3.5 w-3.5 shrink-0 text-chart-2" />
         ) : (
-          <Loader2
-            role="status"
-            aria-label="Streaming reasoning"
-            className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground"
-          />
+          <span role="status" aria-label="Streaming reasoning">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
+          </span>
         )}
         <span className="text-muted-foreground">
           {finished ? (
