@@ -51,3 +51,25 @@ const VISUAL_ARTIFACT_TYPES = new Set([
   "application/slides",
   "application/3d",
 ])
+
+/**
+ * Concatenated full rules for EVERY registered artifact type. Used by
+ * `buildToolInstruction` to seed the LLM's context with comprehensive
+ * per-type guidance whenever `create_artifact` is available, mirroring
+ * the Claude.ai skill pattern (full skill content in context once
+ * triggered). Each type's section is separated by a horizontal rule so
+ * the LLM can clearly tell where one type's rules end and the next
+ * begin.
+ *
+ * Token cost is non-trivial (~15k tokens for all 12 types). The trade-
+ * off is accepted because smaller models reliably fail on complex
+ * types (text/document especially) without the full rules in context.
+ */
+export function assembleAllArtifactsDetailed(): string {
+  const sections: string[] = []
+  for (const artifact of ALL_ARTIFACTS) {
+    const detailed = assembleArtifactContext(artifact.type, "full")
+    if (detailed) sections.push(`## ${artifact.type}\n\n${detailed}`)
+  }
+  return sections.join("\n\n---\n\n")
+}
