@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Brain, ChevronDown, Loader2 } from "@/lib/icons"
 import { cn } from "@/lib/utils"
@@ -28,6 +28,16 @@ export const ReasoningBlock = memo(function ReasoningBlock({
   // caller asks otherwise (defaultExpanded — used by history hydration
   // when the user wants to start expanded).
   const [expanded, setExpanded] = useState<boolean>(defaultExpanded ?? !finished)
+
+  // While streaming, auto-scroll the body to the bottom as new text arrives
+  // so the user always sees the latest reasoning chars instead of getting
+  // stuck on the start of long reasoning.
+  const bodyRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!finished && bodyRef.current) {
+      bodyRef.current.scrollTop = bodyRef.current.scrollHeight
+    }
+  }, [text, finished])
 
   // After-finish empty reasoning — render nothing rather than show a
   // confusing "Thought for 0.0s" chip.
@@ -90,7 +100,16 @@ export const ReasoningBlock = memo(function ReasoningBlock({
             transition={{ duration: 0.2 }}
             className="overflow-hidden"
           >
-            <div className="mt-1.5 ml-5 pl-3 border-l-2 border-border/50 text-xs text-muted-foreground italic whitespace-pre-wrap leading-relaxed">
+            <div
+              ref={bodyRef}
+              className={cn(
+                "mt-1.5 ml-5 pl-3 border-l-2 border-border/50 text-xs text-muted-foreground italic whitespace-pre-wrap leading-relaxed",
+                // Cap streaming reasoning so a long thinking block doesn't
+                // push the input box off-screen. After finish the user
+                // explicitly clicked to expand — let it grow.
+                !finished && "max-h-64 overflow-y-auto",
+              )}
+            >
               {text}
             </div>
           </motion.div>
