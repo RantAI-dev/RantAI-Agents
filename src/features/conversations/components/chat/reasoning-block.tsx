@@ -30,7 +30,7 @@ export const ReasoningBlock = memo(function ReasoningBlock({
   const [expanded, setExpanded] = useState<boolean>(defaultExpanded ?? !finished)
 
   // After-finish empty reasoning — render nothing rather than show a
-  // confusing "Reasoned · 0.0s · 0 chars" chip.
+  // confusing "Thought for 0.0s" chip.
   if (finished && text.length === 0) return null
 
   const showBody = !finished || expanded
@@ -51,24 +51,24 @@ export const ReasoningBlock = memo(function ReasoningBlock({
           "flex items-center gap-2 text-xs w-full text-left transition-colors py-1",
           finished ? "cursor-pointer" : "cursor-default",
         )}
-        aria-label={finished ? `Reasoned for ${formatDuration(durationMs ?? 0)}` : "Streaming reasoning"}
+        aria-label={finished ? `Thought for ${formatDuration(durationMs ?? 0)}` : "Thinking"}
       >
         {finished ? (
           <Brain className="h-3.5 w-3.5 shrink-0 text-chart-2" />
         ) : (
-          <span role="status" aria-label="Streaming reasoning">
+          <span role="status" aria-label="Thinking">
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
           </span>
         )}
         <span className="text-muted-foreground">
           {finished ? (
             <>
-              <span className="font-medium text-foreground">Reasoned</span>
-              {durationMs != null && <> · {formatDuration(durationMs)}</>}
-              <> · {text.length} chars</>
+              <span className="font-medium text-foreground">
+                {durationMs != null ? `Thought for ${formatDuration(durationMs)}` : "Thought"}
+              </span>
             </>
           ) : (
-            <>Reasoning…</>
+            <>Thinking…</>
           )}
         </span>
         {finished && (

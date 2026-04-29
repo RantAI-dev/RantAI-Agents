@@ -46,13 +46,13 @@ describe("ReasoningBlock", () => {
   it("renders streaming state with spinner and live italic text auto-expanded", () => {
     render(<ReasoningBlock text="Considering options" finished={false} />)
     expect(screen.getByText(/considering options/i)).toBeVisible()
-    expect(screen.getByRole("status", { name: /streaming/i })).toBeInTheDocument()
+    expect(screen.getByRole("status", { name: /thinking/i })).toBeInTheDocument()
   })
 
   it("renders finished state collapsed by default with a summary chip", () => {
     render(<ReasoningBlock text="Done thinking" finished={true} durationMs={12340} />)
     // Summary chip visible
-    expect(screen.getByRole("button", { name: /reasoned/i })).toBeVisible()
+    expect(screen.getByRole("button", { name: /thought/i })).toBeVisible()
     expect(screen.getByText(/12s/)).toBeInTheDocument()
     // Body text not visible while collapsed
     expect(screen.queryByText("Done thinking")).not.toBeInTheDocument()
@@ -60,7 +60,7 @@ describe("ReasoningBlock", () => {
 
   it("expands when the chip is clicked, collapses on second click", () => {
     render(<ReasoningBlock text="Full thoughts" finished={true} durationMs={5000} />)
-    const chip = screen.getByRole("button", { name: /reasoned/i })
+    const chip = screen.getByRole("button", { name: /thought/i })
 
     fireEvent.click(chip)
     expect(screen.getByText("Full thoughts")).toBeVisible()
