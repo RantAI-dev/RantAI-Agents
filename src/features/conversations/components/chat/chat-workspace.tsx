@@ -784,6 +784,30 @@ function MessagesArea({
                               </button>
                             )
                           })}
+                          {/* Thinking-phase → response-phase divider. Renders only when
+                              the assistant message has thinking content (reasoning OR
+                              tool calls) AND a non-empty response, so the user sees a
+                              clear Claude.ai-style boundary between "what I did" and
+                              "what I'm telling you". */}
+                          {!isUser && content && (() => {
+                            const toolParts = getToolCallParts(message as unknown as { parts?: Array<Record<string, unknown>> })
+                            const persistedMeta = (message as unknown as {
+                              metadata?: {
+                                toolCalls?: ToolCallPart[]
+                                reasoning?: PersistedReasoning
+                              }
+                            }).metadata
+                            const hasToolCalls =
+                              toolParts.length > 0 ||
+                              (persistedMeta?.toolCalls?.length ?? 0) > 0
+                            const hasReasoning =
+                              reasoningByMessageId.has(message.id) ||
+                              !!persistedMeta?.reasoning
+                            if (hasToolCalls || hasReasoning) {
+                              return <div className="my-3 h-px bg-border/40" aria-hidden="true" />
+                            }
+                            return null
+                          })()}
                           <MarkdownContent content={content} isStreaming={isStreamingMessage} />
                         </>
                       )}
