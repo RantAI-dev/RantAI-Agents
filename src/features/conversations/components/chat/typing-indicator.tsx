@@ -2,30 +2,24 @@
 
 import { memo } from "react"
 import { motion } from "framer-motion"
+import { Loader2 } from "@/lib/icons"
 
 export const TypingIndicator = memo(() => {
+  // Visually matches ReasoningBlock streaming state (Loader2 spinner +
+  // "Thinking…") so the pre-stream gap and reasoning-streaming state read
+  // as one continuous indicator instead of two competing animations.
   return (
-    <div className="flex items-center gap-2.5 py-1">
-      <div className="flex items-center gap-1">
-        {[0, 1, 2].map((i) => (
-          <motion.span
-            key={i}
-            className="w-1.5 h-1.5 bg-foreground/30 rounded-full"
-            animate={{
-              scale: [1, 1.3, 1],
-              opacity: [0.3, 0.8, 0.3],
-            }}
-            transition={{
-              duration: 1.2,
-              repeat: Infinity,
-              delay: i * 0.15,
-              ease: "easeInOut",
-            }}
-          />
-        ))}
-      </div>
-      <span className="text-xs text-muted-foreground">Thinking...</span>
-    </div>
+    <motion.div
+      className="flex items-center gap-2 py-1"
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+    >
+      <span role="status" aria-label="Thinking">
+        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
+      </span>
+      <span className="text-xs text-muted-foreground">Thinking…</span>
+    </motion.div>
   )
 })
 
