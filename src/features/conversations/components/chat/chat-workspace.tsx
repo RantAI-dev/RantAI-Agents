@@ -804,7 +804,15 @@ function MessagesArea({
                               reasoningByMessageId.has(message.id) ||
                               !!persistedMeta?.reasoning
                             if (hasToolCalls || hasReasoning) {
-                              return <div className="my-3 h-px bg-border/40" aria-hidden="true" />
+                              return (
+                                <div className="my-4 flex items-center gap-2" aria-hidden="true">
+                                  <div className="h-px flex-1 bg-border" />
+                                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-medium">
+                                    Response
+                                  </span>
+                                  <div className="h-px flex-1 bg-border" />
+                                </div>
+                              )
                             }
                             return null
                           })()}
