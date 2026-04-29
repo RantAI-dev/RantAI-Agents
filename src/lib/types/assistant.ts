@@ -13,6 +13,18 @@ export interface ModelConfig {
   presencePenalty?: number   // -2 to 2
   frequencyPenalty?: number  // -2 to 2
   reasoningEffort?: "low" | "medium" | "high"
+  /**
+   * Controls the "Thinking…" reasoning display for any model.
+   * - "auto" (default when undefined): show ReasoningBlock only when the model
+   *   natively emits reasoning_content (DeepSeek R1, Claude :thinking, models
+   *   with reasoningEffort set).
+   * - "always": ALSO inject a <think>…</think> instruction into the system
+   *   prompt and parse the response stream for those tags. Brings the
+   *   thinking display to models that don't have a native reasoning channel
+   *   (Haiku, gpt-5-mini, Mimo, local Llama, etc.).
+   * - "off": never show the ReasoningBlock, even if the model emits it.
+   */
+  thinkingDisplay?: "auto" | "always" | "off"
   responseFormat?: "default" | "json" | "markdown" | "concise" | "detailed"
 }
 
