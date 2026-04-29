@@ -206,7 +206,7 @@ function WebSearchIndicator({
         />
       </button>
 
-      {/* Expandable: search query bar + results cards */}
+      {/* Expandable: results cards (query already shown in header chip) */}
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div
@@ -216,19 +216,6 @@ function WebSearchIndicator({
             transition={{ duration: 0.2 }}
             className="overflow-hidden"
           >
-            {/* Search query bar */}
-            {query && (
-              <div className="flex items-center gap-2 mt-1.5 px-3 py-2 rounded-xl bg-muted/50 border border-border/40 text-xs">
-                <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                <span className="flex-1 text-muted-foreground truncate">{query}</span>
-                {isDone && resultCount > 0 && (
-                  <span className="text-muted-foreground/60 shrink-0 tabular-nums">
-                    {resultCount}
-                  </span>
-                )}
-              </div>
-            )}
-
             {/* Error */}
             {isError && errorText && (
               <div className="mt-2 px-3 py-2 rounded-xl bg-destructive/5 border border-destructive/15 text-xs text-destructive">
