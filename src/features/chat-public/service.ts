@@ -952,6 +952,16 @@ export async function runChat(params: {
       if (formatInstruction) systemPrompt += formatInstruction;
     }
 
+    // Universal-thinking-display: when enabled, ask the model to wrap
+    // its reasoning in <think>…</think> tags so the client-side parser
+    // can route those chars into the synthetic reasoning channel. The
+    // ReasoningBlock then renders the same way it does for native
+    // reasoning_content. Costs ~50 input + ~100-300 output tokens per
+    // chat — opt-in via assistant.modelConfig.thinkingDisplay.
+    if (assistantModelConfig?.thinkingDisplay === "always") {
+      systemPrompt += `\n\nBefore answering, output your step-by-step reasoning inside <think>…</think> tags. Be concise but show your thinking. Example: <think>The user is asking about X. The relevant constraint is Y. So I should answer Z.</think> Then write your actual response on a new line. Always close the </think> tag before producing the final answer.`
+    }
+
     const result = streamText({
       model: openrouter(modelId),
       system: systemPrompt,
@@ -964,6 +974,17 @@ export async function runChat(params: {
       ...(assistantModelConfig?.maxTokens != null && { maxTokens: Number(assistantModelConfig.maxTokens) }),
       ...(assistantModelConfig?.presencePenalty != null && { presencePenalty: Number(assistantModelConfig.presencePenalty) }),
       ...(assistantModelConfig?.frequencyPenalty != null && { frequencyPenalty: Number(assistantModelConfig.frequencyPenalty) }),
+      // Native reasoning channel: when reasoningEffort is set, opt the
+      // model into emitting reasoning_content via the OpenRouter
+      // passthrough. Models that ignore the flag (most non-reasoning
+      // models) just don't emit it — no harm done.
+      ...(assistantModelConfig?.reasoningEffort != null && {
+        providerOptions: {
+          openrouter: {
+            reasoning: { effort: assistantModelConfig.reasoningEffort as string },
+          },
+        },
+      }),
     });
 
     // If userId is 'anonymous', we still want working memory (session based) but maybe not long-term
