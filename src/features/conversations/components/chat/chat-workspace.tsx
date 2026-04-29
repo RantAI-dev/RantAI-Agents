@@ -37,6 +37,12 @@ import { useProfileStore } from "@/hooks/use-profile"
 import { ToastAction } from "@/components/ui/toast"
 import { MarkdownContent } from "./markdown-content"
 import { TypingIndicator, ButtonLoadingIndicator } from "./typing-indicator"
+import { ReasoningBlock } from "./reasoning-block"
+import {
+  reduceReasoningEvents,
+  forceFinishReasoning,
+  type ReasoningState,
+} from "./transports/reasoning"
 import { QuickSuggestions } from "./quick-suggestions"
 import { MessageSources, Source } from "./message-sources"
 import { ConversationExport } from "./conversation-export"
@@ -364,11 +370,13 @@ function MessagesArea({
   openArtifact,
   artifacts,
   digitalEmployeeId,
+  reasoningByMessageId,
 }: {
   chat: ReturnType<typeof useChat>
   allMessages: ReturnType<typeof useChat>["messages"]
   isLoading: boolean
   isStreaming: boolean
+  reasoningByMessageId: ReasoningState
   assistant: Assistant
   messageSources: Record<string, Source[]>
   messageAttachments: Record<string, AttachmentInfo[]>
@@ -456,7 +464,9 @@ function MessagesArea({
               isLoading &&
               isLastMessage &&
               message.role === "assistant" &&
-              !rawContent
+              !rawContent &&
+              !reasoningByMessageId.has(message.id) &&
+              !reasoningByMessageId.has("_pending")
             const isStreamingMessage =
               isStreaming && isLastMessage && message.role === "assistant"
             const sources = messageSources[message.id] || []
@@ -548,6 +558,34 @@ function MessagesArea({
                             isUserMessage={isUser}
                           />
                         )
+                      })()}
+
+                      {!isUser && (() => {
+                        const live = reasoningByMessageId.get(message.id) ?? reasoningByMessageId.get("_pending")
+                        const persisted = (() => {
+                          // Hydrate from message.metadata.reasoning on history reload.
+                          const meta = (message as unknown as { metadata?: { reasoning?: { text: string; durationMs: number } } }).metadata
+                          return meta?.reasoning
+                        })()
+                        if (live) {
+                          return (
+                            <ReasoningBlock
+                              text={live.text}
+                              finished={live.finished}
+                              durationMs={live.durationMs}
+                            />
+                          )
+                        }
+                        if (persisted) {
+                          return (
+                            <ReasoningBlock
+                              text={persisted.text}
+                              finished={true}
+                              durationMs={persisted.durationMs}
+                            />
+                          )
+                        }
+                        return null
                       })()}
 
                       {isLoadingMessage ? (
@@ -956,6 +994,7 @@ export function ChatWorkspace({
   const [showScrollButton, setShowScrollButton] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isStreaming, setIsStreaming] = useState(false)
+  const [reasoningByMessageId, setReasoningByMessageId] = useState<ReasoningState>(() => new Map())
   const [messageSources, setMessageSources] = useState<
     Record<string, Source[]>
   >({})
@@ -2105,16 +2144,50 @@ export function ChatWorkspace({
             for (const part of consumeResult.parts) {
               switch (part.type) {
                 case "thinking":
-                  // Thinking indicator is already shown via isLoading/TypingIndicator
+                  // Provider-emitted "thinking" is a coarse signal — the per-message
+                  // reasoning blocks below carry the actual content.
                   break
-                case "reasoning-delta":
-                  // Keep spinner active; no direct text append in bubble.
+                case "reasoning-start": {
+                  const messageId = (part.id as string | undefined) ?? "_pending"
+                  setReasoningByMessageId((s) =>
+                    reduceReasoningEvents(s, { type: "reasoning-start", messageId, now: Date.now() }),
+                  )
                   break
+                }
+                case "reasoning-delta": {
+                  const messageId = (part.id as string | undefined) ?? "_pending"
+                  const delta = (part.delta as string) ?? ""
+                  if (delta) {
+                    setReasoningByMessageId((s) =>
+                      reduceReasoningEvents(s, { type: "reasoning-delta", messageId, delta }),
+                    )
+                  }
+                  break
+                }
+                case "reasoning-end": {
+                  const messageId = (part.id as string | undefined) ?? "_pending"
+                  setReasoningByMessageId((s) =>
+                    reduceReasoningEvents(s, { type: "reasoning-end", messageId, now: Date.now() }),
+                  )
+                  break
+                }
                 case "thinking-done":
-                  // LLM finished thinking, tool calls or text will follow
+                  // No-op — we use reasoning-end (carries the part id) for finalization.
                   break
                 case "text-delta":
                   assistantContent += (part.delta as string) || ""
+                  // First text token — if we have a _pending reasoning entry, rebind it
+                  // to the streaming message id so renderer mounts under the right msg.
+                  if (assistantMsgId) {
+                    setReasoningByMessageId((s) => {
+                      if (!s.has("_pending")) return s
+                      const next = new Map(s)
+                      const entry = next.get("_pending")!
+                      next.delete("_pending")
+                      next.set(assistantMsgId, entry)
+                      return next
+                    })
+                  }
                   break
                 case "source":
                   // Provider/source citation event (non-breaking, optional)
@@ -2387,6 +2460,7 @@ export function ChatWorkspace({
         } // end else (standard SSE streaming mode)
 
         setIsStreaming(false)
+        setReasoningByMessageId((s) => forceFinishReasoning(s, Date.now()))
 
         // Final content and sources
         let finalContent = assistantContent
@@ -2511,11 +2585,13 @@ export function ChatWorkspace({
         // Handle user-initiated abort — keep partial content
         if (err instanceof DOMException && err.name === "AbortError") {
           setIsStreaming(false)
+          setReasoningByMessageId((s) => forceFinishReasoning(s, Date.now()))
           return
         }
 
         console.error("Chat error:", err)
         setIsStreaming(false)
+        setReasoningByMessageId((s) => forceFinishReasoning(s, Date.now()))
 
         // Remove incomplete/placeholder assistant message
         chat.setMessages((prev) => {
@@ -3238,6 +3314,7 @@ Use update_artifact with id="${artifactId}" to update the existing artifact with
                     allMessages={allMessages}
                     isLoading={isLoading}
                     isStreaming={isStreaming}
+                    reasoningByMessageId={reasoningByMessageId}
                     assistant={assistant}
                     messageSources={messageSources}
                     messageAttachments={messageAttachments}
@@ -3436,6 +3513,7 @@ Use update_artifact with id="${artifactId}" to update the existing artifact with
               allMessages={allMessages}
               isLoading={isLoading}
               isStreaming={isStreaming}
+              reasoningByMessageId={reasoningByMessageId}
               assistant={assistant}
               messageSources={messageSources}
               messageAttachments={messageAttachments}
