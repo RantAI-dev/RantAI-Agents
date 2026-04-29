@@ -2081,6 +2081,8 @@ export function ChatWorkspace({
               toolCalls,
               reasoning: pollReasoning,
               assistantMessageId: assistantMsgId,
+              thinkParsers,
+              nativeReasoningSeen,
             })
             assistantContent = pollReduced.assistantContent
             if (pollReduced.reasoning !== pollReasoning) {

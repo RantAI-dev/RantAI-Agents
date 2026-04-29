@@ -3,6 +3,7 @@ import {
   reduceReasoningEvents,
   type ReasoningState,
 } from "./reasoning"
+import { createThinkTagParser, type ThinkTagParser } from "./think-tag-parser"
 
 export interface EmployeePollEvent {
   seq: number
@@ -21,6 +22,17 @@ export function reduceEmployeePollEvents(params: {
    * message id when the runtime doesn't emit a stable part id.
    */
   assistantMessageId: string
+  /**
+   * Per-stream parser map for synthetic <think>…</think> tag extraction.
+   * When provided alongside `nativeReasoningSeen`, text-delta events flow
+   * through the parser so non-reasoning models can still surface reasoning.
+   */
+  thinkParsers?: Map<string, ThinkTagParser>
+  /**
+   * Tracks message ids that have emitted native reasoning-start. When the
+   * id is in this set, synthetic parsing is skipped — native takes precedence.
+   */
+  nativeReasoningSeen?: Set<string>
   now?: () => number
 }): {
   assistantContent: string
@@ -38,13 +50,16 @@ export function reduceEmployeePollEvents(params: {
       case "thinking":
       case "thinking-done":
         break
-      case "reasoning-start":
+      case "reasoning-start": {
+        const messageId = (evt.data.id as string | undefined) ?? fallbackId
+        params.nativeReasoningSeen?.add(messageId)
         reasoning = reduceReasoningEvents(reasoning, {
           type: "reasoning-start",
-          messageId: (evt.data.id as string | undefined) ?? fallbackId,
+          messageId,
           now: now(),
         })
         break
+      }
       case "reasoning-delta": {
         const delta = (evt.data.delta as string) ?? ""
         if (delta) {
@@ -63,9 +78,52 @@ export function reduceEmployeePollEvents(params: {
           now: now(),
         })
         break
-      case "text-delta":
-        nextAssistantContent += (evt.data.delta as string) || ""
+      case "text-delta": {
+        const delta = (evt.data.delta as string) || ""
+        if (!delta) break
+        if (!params.thinkParsers || !params.nativeReasoningSeen) {
+          // Caller didn't opt into synthetic parsing — preserve old behavior.
+          nextAssistantContent += delta
+          break
+        }
+        if (params.nativeReasoningSeen.has(params.assistantMessageId)) {
+          nextAssistantContent += delta
+          break
+        }
+        let parser = params.thinkParsers.get(params.assistantMessageId)
+        if (!parser) {
+          parser = createThinkTagParser()
+          params.thinkParsers.set(params.assistantMessageId, parser)
+        }
+        // Apply parsed events IN ORDER (same correctness invariant
+        // as the SSE side — see chat-workspace.tsx text-delta).
+        const parsed = parser.feed(delta)
+        for (const ev of parsed.events) {
+          if (ev.type === "text") {
+            nextAssistantContent += ev.chars
+          } else if (ev.type === "reasoning-start") {
+            reasoning = reduceReasoningEvents(reasoning, {
+              type: "reasoning-start",
+              messageId: params.assistantMessageId,
+              now: now(),
+            })
+          } else if (ev.type === "reasoning-delta") {
+            reasoning = reduceReasoningEvents(reasoning, {
+              type: "reasoning-delta",
+              messageId: params.assistantMessageId,
+              delta: ev.chars,
+            })
+          } else {
+            // reasoning-end
+            reasoning = reduceReasoningEvents(reasoning, {
+              type: "reasoning-end",
+              messageId: params.assistantMessageId,
+              now: now(),
+            })
+          }
+        }
         break
+      }
       case "tool-input-start":
         params.toolCalls.set(evt.data.toolCallId as string, {
           toolCallId: evt.data.toolCallId as string,
