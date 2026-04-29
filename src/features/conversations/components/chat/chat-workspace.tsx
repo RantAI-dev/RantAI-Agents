@@ -2027,6 +2027,10 @@ export function ChatWorkspace({
 
           const { messageId } = await postRes.json()
           let nextSeq = 0
+          // Local copy of the reasoning map threaded across poll iterations.
+          // The reducer is pure and returns a new Map each call; we mirror
+          // it back into React state so the renderer (ReasoningBlock) updates.
+          let pollReasoning: ReasoningState = reasoningByMessageId
 
           // Poll for events until done
           while (!abortController.signal.aborted) {
@@ -2046,8 +2050,13 @@ export function ChatWorkspace({
               events,
               assistantContent,
               toolCalls,
+              reasoning: pollReasoning,
             })
             assistantContent = pollReduced.assistantContent
+            if (pollReduced.reasoning !== pollReasoning) {
+              pollReasoning = pollReduced.reasoning
+              setReasoningByMessageId(pollReasoning)
+            }
 
             // Update message with current content + tool parts
             const parts: Array<Record<string, unknown>> = []

@@ -1,4 +1,8 @@
 import type { TransportToolCallMap } from "./types"
+import {
+  reduceReasoningEvents,
+  type ReasoningState,
+} from "./reasoning"
 
 export interface EmployeePollEvent {
   seq: number
@@ -10,14 +14,47 @@ export function reduceEmployeePollEvents(params: {
   events: EmployeePollEvent[]
   assistantContent: string
   toolCalls: TransportToolCallMap
-}): { assistantContent: string; receivedAgentDone: boolean } {
+  reasoning: ReasoningState
+  now?: () => number
+}): {
+  assistantContent: string
+  receivedAgentDone: boolean
+  reasoning: ReasoningState
+} {
   let nextAssistantContent = params.assistantContent
   let receivedAgentDone = false
+  let reasoning = params.reasoning
+  const now = params.now ?? (() => Date.now())
 
   for (const evt of params.events) {
     switch (evt.type) {
       case "thinking":
       case "thinking-done":
+        break
+      case "reasoning-start":
+        reasoning = reduceReasoningEvents(reasoning, {
+          type: "reasoning-start",
+          messageId: (evt.data.id as string | undefined) ?? "_pending",
+          now: now(),
+        })
+        break
+      case "reasoning-delta": {
+        const delta = (evt.data.delta as string) ?? ""
+        if (delta) {
+          reasoning = reduceReasoningEvents(reasoning, {
+            type: "reasoning-delta",
+            messageId: (evt.data.id as string | undefined) ?? "_pending",
+            delta,
+          })
+        }
+        break
+      }
+      case "reasoning-end":
+        reasoning = reduceReasoningEvents(reasoning, {
+          type: "reasoning-end",
+          messageId: (evt.data.id as string | undefined) ?? "_pending",
+          now: now(),
+        })
         break
       case "text-delta":
         nextAssistantContent += (evt.data.delta as string) || ""
@@ -61,5 +98,5 @@ export function reduceEmployeePollEvents(params: {
     }
   }
 
-  return { assistantContent: nextAssistantContent, receivedAgentDone }
+  return { assistantContent: nextAssistantContent, receivedAgentDone, reasoning }
 }
