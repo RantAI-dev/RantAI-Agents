@@ -246,6 +246,39 @@ export function TabModel({
               </div>
             </div>
           )}
+
+          {/* Thinking Display - works for ANY model via synthetic <think> tag prompting */}
+          <div className="flex items-start gap-4 rounded-lg border p-4">
+            <div className="flex-1 min-w-0 space-y-3">
+              <div className="flex items-center gap-2">
+                <Label className="text-sm font-medium">Thinking Display</Label>
+                <code className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                  thinking_display
+                </code>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                &quot;always&quot; mode adds Claude.ai-style thinking on any model via synthetic &lt;think&gt; tags (~$0.0006-0.0017 per chat). &quot;auto&quot; uses native reasoning only.
+              </p>
+              <Select
+                value={(modelConfig.thinkingDisplay as "auto" | "always" | "off" | undefined) ?? "auto"}
+                onValueChange={(v) =>
+                  updateConfig(
+                    "thinkingDisplay",
+                    v as "auto" | "always" | "off",
+                  )
+                }
+              >
+                <SelectTrigger className="w-40 h-8">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">Auto</SelectItem>
+                  <SelectItem value="always">Always</SelectItem>
+                  <SelectItem value="off">Off</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </div>
       </section>
 
