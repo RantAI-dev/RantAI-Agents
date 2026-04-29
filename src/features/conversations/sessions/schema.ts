@@ -44,6 +44,12 @@ export const DashboardChatSessionMessagesBodySchema = z.object({
         )
         .optional(),
       metadata: z.record(z.unknown()).optional(),
+      reasoning: z
+        .object({
+          text: z.string(),
+          durationMs: z.number(),
+        })
+        .optional(),
     })
   ),
 })

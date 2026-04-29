@@ -995,6 +995,14 @@ export function ChatWorkspace({
   const [isLoading, setIsLoading] = useState(false)
   const [isStreaming, setIsStreaming] = useState(false)
   const [reasoningByMessageId, setReasoningByMessageId] = useState<ReasoningState>(() => new Map())
+  // Mirror of reasoning state for callbacks that close over an older render's
+  // map (e.g. sendMessage's post-stream save block, useChat onFinish). React
+  // setState may not have flushed by the time we save, so the ref gives us
+  // the freshest entries to fold into metadata.reasoning.
+  const reasoningByMessageIdRef = useRef<ReasoningState>(reasoningByMessageId)
+  useEffect(() => {
+    reasoningByMessageIdRef.current = reasoningByMessageId
+  }, [reasoningByMessageId])
   const [messageSources, setMessageSources] = useState<
     Record<string, Source[]>
   >({})
@@ -1193,6 +1201,17 @@ export function ChatWorkspace({
     onFinish: (message) => {
       if (session && onUpdateSession) {
         const content = getMessageContent(message.message)
+        // If reasoning was streamed for this message, fold it into metadata
+        // so the persistence layer (use-chat-sessions syncMessages) can
+        // forward it as the top-level `reasoning` field on the POST.
+        const reasoningSnapshot = reasoningByMessageIdRef.current
+        const reasoningEntry =
+          reasoningSnapshot.get(message.message.id) ?? reasoningSnapshot.get("_pending")
+        const persistedReasoning =
+          reasoningEntry && reasoningEntry.text.length > 0
+            ? { text: reasoningEntry.text, durationMs: reasoningEntry.durationMs ?? 0 }
+            : undefined
+
         const updatedMessages = [
           ...session.messages,
           {
@@ -1200,6 +1219,9 @@ export function ChatWorkspace({
             role: message.message.role as "user" | "assistant",
             content,
             createdAt: new Date(),
+            ...(persistedReasoning && {
+              metadata: { reasoning: persistedReasoning },
+            }),
           },
         ]
 
@@ -2535,6 +2557,21 @@ export function ChatWorkspace({
 
         // Save to session
         if (session && onUpdateSession && finalContent) {
+          // Pull the latest reasoning entry for this assistant message via
+          // the ref — React state for setReasoningByMessageId may not have
+          // flushed yet at this point in the same tick.
+          const reasoningSnapshot = reasoningByMessageIdRef.current
+          const reasoningEntry =
+            reasoningSnapshot.get(assistantMsgId) ?? reasoningSnapshot.get("_pending")
+          const persistedReasoning =
+            reasoningEntry && reasoningEntry.text.length > 0
+              ? { text: reasoningEntry.text, durationMs: reasoningEntry.durationMs ?? 0 }
+              : undefined
+          const hasMetadata =
+            artifactIds.length > 0 ||
+            persistedToolCalls.length > 0 ||
+            persistedReasoning !== undefined
+
           onUpdateSession(session.id, {
             messages: [
               ...baseMessages.map((m) => {
@@ -2555,11 +2592,12 @@ export function ChatWorkspace({
                 content: finalContent,
                 createdAt: new Date(),
                 ...(sources.length > 0 && { sources }),
-                ...((artifactIds.length > 0 || persistedToolCalls.length > 0) && {
+                ...(hasMetadata && {
                   metadata: {
                     ...(artifactIds.length > 0 && { artifactIds }),
                     ...(artifactSnapshots.length > 0 && { artifacts: artifactSnapshots }),
                     ...(persistedToolCalls.length > 0 && { toolCalls: persistedToolCalls }),
+                    ...(persistedReasoning && { reasoning: persistedReasoning }),
                   },
                 }),
               },

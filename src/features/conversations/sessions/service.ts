@@ -362,6 +362,7 @@ export async function addDashboardChatSessionMessages(params: {
       editHistory?: Array<{ content: string; assistantResponse?: string; editedAt: string }>
       sources?: Array<{ title: string; content: string; similarity?: number }>
       metadata?: Record<string, unknown>
+      reasoning?: { text: string; durationMs: number }
     }) => ({
       id: message.id,
       sessionId: params.sessionId,
@@ -370,7 +371,9 @@ export async function addDashboardChatSessionMessages(params: {
       replyTo: message.replyTo,
       editHistory: message.editHistory,
       sources: message.sources,
-      metadata: message.metadata,
+      metadata: message.reasoning
+        ? { ...(message.metadata ?? {}), reasoning: message.reasoning }
+        : message.metadata,
     }))
   )) as DashboardChatSessionMessageRow[]
 

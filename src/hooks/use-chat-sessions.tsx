@@ -54,6 +54,10 @@ export interface ChatMessage {
       chunkCount?: number
       fileId?: string
     }>
+    reasoning?: {
+      text: string
+      durationMs: number
+    }
   } | null
 }
 
@@ -397,18 +401,34 @@ export function ChatSessionsProvider({
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              messages: newMessages.map((m) => ({
-                id: m.id,
-                role: m.role,
-                content: m.content,
-                replyTo: m.replyTo,
-                editHistory: m.editHistory?.map((h) => ({
-                  ...h,
-                  editedAt: h.editedAt.toISOString(),
-                })),
-                sources: m.sources,
-                metadata: m.metadata,
-              })),
+              messages: newMessages.map((m) => {
+                // Strip reasoning out of metadata when forwarding — the
+                // service folds the top-level `reasoning` field back into
+                // metadata.reasoning on save, so sending it twice would
+                // double-write.
+                const reasoning = m.metadata?.reasoning
+                const metadataWithoutReasoning = m.metadata
+                  ? (() => {
+                      const { reasoning: _omit, ...rest } = m.metadata
+                      return Object.keys(rest).length > 0 ? rest : undefined
+                    })()
+                  : undefined
+                return {
+                  id: m.id,
+                  role: m.role,
+                  content: m.content,
+                  replyTo: m.replyTo,
+                  editHistory: m.editHistory?.map((h) => ({
+                    ...h,
+                    editedAt: h.editedAt.toISOString(),
+                  })),
+                  sources: m.sources,
+                  metadata: metadataWithoutReasoning,
+                  ...(m.role === "assistant" && reasoning && reasoning.text.length > 0
+                    ? { reasoning: { text: reasoning.text, durationMs: reasoning.durationMs } }
+                    : {}),
+                }
+              }),
             }),
           })
         }
