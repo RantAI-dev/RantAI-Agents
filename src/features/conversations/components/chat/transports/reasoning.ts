@@ -5,11 +5,22 @@
  * the same state machine.
  */
 
+/**
+ * Where the reasoning chars came from. "native" = the model emitted
+ * reasoning_content via the provider channel (DeepSeek R1, Claude :thinking,
+ * o1/gpt-5, etc.). "synthetic" = the client-side <think>…</think> parser
+ * extracted them from the text-delta stream because the assistant has
+ * thinkingDisplay === "always" set. Surfaced in the UI so the user knows
+ * when synthetic mode is active for cost awareness.
+ */
+export type ReasoningSource = "native" | "synthetic"
+
 export interface ReasoningEntry {
   text: string
   finished: boolean
   startedAt: number
   durationMs?: number
+  source?: ReasoningSource
 }
 
 /**
@@ -20,12 +31,13 @@ export interface ReasoningEntry {
 export interface PersistedReasoning {
   text: string
   durationMs: number
+  source?: ReasoningSource
 }
 
 export type ReasoningState = Map<string, ReasoningEntry>
 
 export type ReasoningEvent =
-  | { type: "reasoning-start"; messageId: string; now: number }
+  | { type: "reasoning-start"; messageId: string; now: number; source?: ReasoningSource }
   | { type: "reasoning-delta"; messageId: string; delta: string }
   | { type: "reasoning-end"; messageId: string; now: number }
 
@@ -33,7 +45,12 @@ export function reduceReasoningEvents(state: ReasoningState, event: ReasoningEve
   const next = new Map(state)
   switch (event.type) {
     case "reasoning-start":
-      next.set(event.messageId, { text: "", finished: false, startedAt: event.now })
+      next.set(event.messageId, {
+        text: "",
+        finished: false,
+        startedAt: event.now,
+        source: event.source,
+      })
       return next
     case "reasoning-delta": {
       const entry = next.get(event.messageId)

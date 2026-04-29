@@ -53,6 +53,7 @@ export const DashboardChatSessionMessagesBodySchema = z.object({
         .object({
           text: z.string(),
           durationMs: z.number(),
+          source: z.enum(["native", "synthetic"]).optional(),
         })
         .optional(),
     })

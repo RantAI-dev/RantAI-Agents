@@ -10,6 +10,13 @@ interface ReasoningBlockProps {
   finished: boolean
   durationMs?: number
   defaultExpanded?: boolean
+  /**
+   * Where the chars came from: "native" (model's reasoning_content channel)
+   * or "synthetic" (parsed from <think>…</think> tags in text-delta).
+   * When "synthetic", a small badge is shown so the user knows synthetic
+   * mode is active for this conversation (cost awareness).
+   */
+  source?: "native" | "synthetic"
 }
 
 function formatDuration(ms: number): string {
@@ -22,6 +29,7 @@ export const ReasoningBlock = memo(function ReasoningBlock({
   finished,
   durationMs,
   defaultExpanded,
+  source,
 }: ReasoningBlockProps) {
   // While streaming, the block is always expanded so the user sees the
   // text accumulating. After finish we collapse to a chip unless the
@@ -79,6 +87,14 @@ export const ReasoningBlock = memo(function ReasoningBlock({
             </>
           ) : (
             <>Thinking…</>
+          )}
+          {source === "synthetic" && (
+            <span
+              className="ml-1 px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[10px] font-medium"
+              title="Synthetic mode — reasoning extracted from <think> tags. Adds ~$0.001 per chat."
+            >
+              synthetic
+            </span>
           )}
         </span>
         {finished && (

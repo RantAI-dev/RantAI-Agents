@@ -574,6 +574,7 @@ function MessagesArea({
                               text={live.text}
                               finished={live.finished}
                               durationMs={live.durationMs}
+                              source={live.source}
                             />
                           )
                         }
@@ -583,6 +584,7 @@ function MessagesArea({
                               text={persisted.text}
                               finished={true}
                               durationMs={persisted.durationMs}
+                              source={persisted.source}
                             />
                           )
                         }
@@ -1209,7 +1211,11 @@ export function ChatWorkspace({
         const reasoningEntry = reasoningSnapshot.get(message.message.id)
         const persistedReasoning =
           reasoningEntry && reasoningEntry.text.length > 0
-            ? { text: reasoningEntry.text, durationMs: reasoningEntry.durationMs ?? 0 }
+            ? {
+                text: reasoningEntry.text,
+                durationMs: reasoningEntry.durationMs ?? 0,
+                ...(reasoningEntry.source && { source: reasoningEntry.source }),
+              }
             : undefined
 
         const updatedMessages = [
@@ -2192,7 +2198,7 @@ export function ChatWorkspace({
                   const messageId = (part.id as string | undefined) ?? assistantMsgId
                   nativeReasoningSeen.add(messageId)
                   setReasoningByMessageId((s) =>
-                    reduceReasoningEvents(s, { type: "reasoning-start", messageId, now: Date.now() }),
+                    reduceReasoningEvents(s, { type: "reasoning-start", messageId, now: Date.now(), source: "native" }),
                   )
                   break
                 }
@@ -2248,6 +2254,7 @@ export function ChatWorkspace({
                           type: "reasoning-start",
                           messageId: assistantMsgId,
                           now: Date.now(),
+                          source: "synthetic",
                         }),
                       )
                     } else if (ev.type === "reasoning-delta") {
@@ -2556,6 +2563,7 @@ export function ChatWorkspace({
                   type: "reasoning-start",
                   messageId,
                   now: Date.now(),
+                  source: "synthetic",
                 }),
               )
             } else if (ev.type === "reasoning-delta") {
@@ -2654,7 +2662,11 @@ export function ChatWorkspace({
           const reasoningEntry = reasoningSnapshot.get(assistantMsgId)
           const persistedReasoning =
             reasoningEntry && reasoningEntry.text.length > 0
-              ? { text: reasoningEntry.text, durationMs: reasoningEntry.durationMs ?? 0 }
+              ? {
+                  text: reasoningEntry.text,
+                  durationMs: reasoningEntry.durationMs ?? 0,
+                  ...(reasoningEntry.source && { source: reasoningEntry.source }),
+                }
               : undefined
           const hasMetadata =
             artifactIds.length > 0 ||
@@ -2738,6 +2750,7 @@ export function ChatWorkspace({
                     type: "reasoning-start",
                     messageId,
                     now: Date.now(),
+                    source: "synthetic",
                   }),
                 )
               } else if (ev.type === "reasoning-delta") {
@@ -2785,6 +2798,7 @@ export function ChatWorkspace({
                   type: "reasoning-start",
                   messageId,
                   now: Date.now(),
+                  source: "synthetic",
                 }),
               )
             } else if (ev.type === "reasoning-delta") {

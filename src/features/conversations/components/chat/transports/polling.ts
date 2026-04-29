@@ -57,6 +57,7 @@ export function reduceEmployeePollEvents(params: {
           type: "reasoning-start",
           messageId,
           now: now(),
+          source: "native",
         })
         break
       }
@@ -106,6 +107,7 @@ export function reduceEmployeePollEvents(params: {
               type: "reasoning-start",
               messageId: params.assistantMessageId,
               now: now(),
+              source: "synthetic",
             })
           } else if (ev.type === "reasoning-delta") {
             reasoning = reduceReasoningEvents(reasoning, {
