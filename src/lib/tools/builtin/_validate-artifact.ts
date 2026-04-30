@@ -2042,7 +2042,7 @@ function validateReact(content: string): ArtifactValidationResult {
 
 /**
  * Packages that are NOT part of the Pyodide distribution and will crash on
- * import inside the python-renderer Web Worker.
+ * import inside the python notebook Pyodide worker.
  */
 const PYTHON_UNAVAILABLE_PACKAGES: ReadonlyArray<{ pkg: string; reason: string }> = [
   { pkg: "requests", reason: "no HTTP client in the Pyodide Worker" },
