@@ -114,7 +114,7 @@ interface ChatInputToolbarProps {
   onOpenKnowledgeMenu?: () => void
 }
 
-const SUPPORTED_EXTENSIONS = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.md,.txt"
+const SUPPORTED_EXTENSIONS = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.md,.txt,.ipynb"
 
 const CATEGORY_ICONS: Record<string, typeof Package> = {
   builtin: Package,

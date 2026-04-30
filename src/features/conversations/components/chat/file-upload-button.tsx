@@ -24,7 +24,7 @@ const SUPPORTED_TYPES = [
   "text/plain",
 ]
 
-const SUPPORTED_EXTENSIONS = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.md,.txt"
+const SUPPORTED_EXTENSIONS = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.md,.txt,.ipynb"
 
 export const FileUploadButton = memo<FileUploadButtonProps>(
   ({ onFileSelect, disabled }) => {
