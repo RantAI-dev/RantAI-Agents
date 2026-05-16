@@ -81,7 +81,11 @@ function formatNotebookContext(attachments: ChatAttachment[]): string {
 import { TYPE_ICONS, TYPE_LABELS, getArtifactRegistryEntry } from "./artifacts/registry"
 import { consumeSseChunk } from "./transports/sse"
 import { reduceEmployeePollEvents, type EmployeePollEvent } from "./transports/polling"
-import type { TransportToolCallMap } from "./transports/types"
+import {
+  createReasoningState,
+  type ReasoningState,
+  type TransportToolCallMap,
+} from "./transports/types"
 import {
   Dialog,
   DialogContent,
@@ -2099,6 +2103,7 @@ export function ChatWorkspace({
 
         let assistantContent = ""
         const toolCalls: TransportToolCallMap = new Map()
+        const reasoningState = createReasoningState()
         // preStreamSnapshots / createdStreamingIds declared above the try
         // so the catch block can clean them up. preStreamSnapshots holds
         // the pre-stream state of any artifact mutated by an
@@ -2159,11 +2164,25 @@ export function ChatWorkspace({
               events,
               assistantContent,
               toolCalls,
+              reasoningState,
             })
             assistantContent = pollReduced.assistantContent
 
-            // Update message with current content + tool parts
+            // Update message with current content + reasoning + tool parts.
+            // Reasoning is unshifted to the front so the ThinkingBox renders
+            // above the answer (matches the visual order in Claude/ChatGPT).
             const parts: Array<Record<string, unknown>> = []
+            if (reasoningState.content) {
+              parts.push({
+                type: "reasoning",
+                text: reasoningState.content,
+                state:
+                  reasoningState.durationMs === null ? "streaming" : "done",
+                ...(reasoningState.durationMs !== null && {
+                  durationMs: reasoningState.durationMs,
+                }),
+              })
+            }
             for (const tc of toolCalls.values()) {
               parts.push({
                 type: "tool-invocation",
@@ -2257,13 +2276,28 @@ export function ChatWorkspace({
             for (const part of consumeResult.parts) {
               switch (part.type) {
                 case "thinking":
-                  // Thinking indicator is already shown via isLoading/TypingIndicator
+                case "reasoning-start":
+                  // Mark reasoning start for the duration badge. First-event-
+                  // wins so multiple think blocks within a single response
+                  // share one wall-clock window in the UI.
+                  if (reasoningState.startedAt === null) {
+                    reasoningState.startedAt = Date.now()
+                  }
                   break
                 case "reasoning-delta":
-                  // Keep spinner active; no direct text append in bubble.
+                  if (reasoningState.startedAt === null) {
+                    reasoningState.startedAt = Date.now()
+                  }
+                  reasoningState.content += (part.delta as string) || ""
                   break
                 case "thinking-done":
-                  // LLM finished thinking, tool calls or text will follow
+                case "reasoning-end":
+                  // Last-end-wins so the total "Thought for Xs" reflects the
+                  // full think window across interleaved blocks.
+                  if (reasoningState.startedAt !== null) {
+                    reasoningState.durationMs =
+                      Date.now() - reasoningState.startedAt
+                  }
                   break
                 case "text-delta":
                   assistantContent += (part.delta as string) || ""
@@ -2487,8 +2521,20 @@ export function ChatWorkspace({
               }
             }
 
-            // Build parts array from tracked tool calls
+            // Build parts array: reasoning first (renders as ThinkingBox
+            // above the answer), then tool calls.
             const parts: Array<Record<string, unknown>> = []
+            if (reasoningState.content) {
+              parts.push({
+                type: "reasoning",
+                text: reasoningState.content,
+                state:
+                  reasoningState.durationMs === null ? "streaming" : "done",
+                ...(reasoningState.durationMs !== null && {
+                  durationMs: reasoningState.durationMs,
+                }),
+              })
+            }
             for (const tc of toolCalls.values()) {
               parts.push({
                 type: "tool-invocation",

@@ -1,4 +1,4 @@
-import type { TransportToolCallMap } from "./types"
+import type { ReasoningState, TransportToolCallMap } from "./types"
 
 export interface EmployeePollEvent {
   seq: number
@@ -10,6 +10,7 @@ export function reduceEmployeePollEvents(params: {
   events: EmployeePollEvent[]
   assistantContent: string
   toolCalls: TransportToolCallMap
+  reasoningState: ReasoningState
 }): { assistantContent: string; receivedAgentDone: boolean } {
   let nextAssistantContent = params.assistantContent
   let receivedAgentDone = false
@@ -17,7 +18,27 @@ export function reduceEmployeePollEvents(params: {
   for (const evt of params.events) {
     switch (evt.type) {
       case "thinking":
+      case "reasoning-start":
+        // Mark the start of a reasoning block for duration tracking.
+        // First-event-wins so concatenated blocks share one wall-clock window.
+        if (params.reasoningState.startedAt === null) {
+          params.reasoningState.startedAt = Date.now()
+        }
+        break
+      case "reasoning-delta":
+        if (params.reasoningState.startedAt === null) {
+          params.reasoningState.startedAt = Date.now()
+        }
+        params.reasoningState.content += (evt.data.delta as string) || ""
+        break
       case "thinking-done":
+      case "reasoning-end":
+        // Last-end-wins for total elapsed time across multiple think blocks
+        // separated by tool calls or text.
+        if (params.reasoningState.startedAt !== null) {
+          params.reasoningState.durationMs =
+            Date.now() - params.reasoningState.startedAt
+        }
         break
       case "text-delta":
         nextAssistantContent += (evt.data.delta as string) || ""
