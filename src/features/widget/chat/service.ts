@@ -551,13 +551,16 @@ export async function handleWidgetChat(req: NextRequest) {
       })).optional(),
     });
 
-    // Stream response — strip reasoning-model <think> blocks from the user-facing stream.
-    const { createStripThinkTransform } = await import("@/lib/llm/strip-think")
+    // Stream response — extract <think> blocks from reasoning models and
+    // re-emit as reasoning chunks so the client can render a ThinkingBox.
+    const { createExtractThinkTransform } = await import(
+      "@/lib/llm/extract-think-as-reasoning"
+    )
     const result = streamText({
       model: getChatProvider()(resolveModelId(assistant.model || DEFAULT_MODEL_ID)),
       system: systemPrompt,
       messages,
-      experimental_transform: createStripThinkTransform(),
+      experimental_transform: createExtractThinkTransform(),
       tools: {
         saveMemory: tool({
           description: "Save important facts, preferences, and entities about the user from the conversation.",

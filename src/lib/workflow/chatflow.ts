@@ -230,13 +230,15 @@ export async function executeChatflow(
     }
   }
 
-  const { createStripThinkTransform } = await import("@/lib/llm/strip-think")
+  const { createExtractThinkTransform } = await import(
+    "@/lib/llm/extract-think-as-reasoning"
+  )
   const result = streamText({
     model,
     system: resolvedSystemPrompt,
     prompt,
     temperature: streamNodeData.temperature,
-    experimental_transform: createStripThinkTransform(),
+    experimental_transform: createExtractThinkTransform(),
   })
 
   // Emit step:start for the STREAM_OUTPUT node (streaming begins)
