@@ -48,6 +48,10 @@ next-env.d.ts
 # rust build artifacts
 installer/target/
 
+# staged nqvm CLI binary for the nqrust-microvm-operate skill (rebuild via build-nqvm.sh)
+assets/rantaiclaw-skills/nqrust-microvm-operate/bin/nqvm
+assets/rantaiclaw-skills/nqrust-microvm-operate/.nqrust-src/
+
 # site (landing + docs)
 site/node_modules/
 site/.next/
