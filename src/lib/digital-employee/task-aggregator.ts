@@ -502,7 +502,12 @@ export async function proxyCreateTask(
   const sourceEmployeeId = input.assignee_id ?? target.sourceId
   const sourceGroupId = target.sourceId
 
-  upsertTaskCache(task, sourceEmployeeId, sourceGroupId, orgId).catch(() => {})
+  // Fire-and-forget: the container already accepted the create, so the cache
+  // write is a mirror, not the source of truth — a failure here must not fail
+  // the request that just succeeded upstream.
+  void upsertTaskCache(task, sourceEmployeeId, sourceGroupId, orgId).catch((err) =>
+    console.warn(`[task-aggregator] cache write failed: task=${task.id} employee=${sourceEmployeeId}:`, err),
+  )
   return task
 }
 
@@ -525,7 +530,15 @@ export async function proxyGetTaskDetail(
         // Cache the task
         const sourceEmployeeId = detail.task.assignee_id ?? target.sourceId
         const sourceGroupId = target.sourceId
-        upsertTaskCache(detail.task, sourceEmployeeId, sourceGroupId, orgId).catch(() => {})
+        // Fire-and-forget: the response we're about to return already reflects
+        // the container's state, so a cache-write failure here is a mirror
+        // going stale, not a wrong answer to this request.
+        void upsertTaskCache(detail.task, sourceEmployeeId, sourceGroupId, orgId).catch((err) =>
+          console.warn(
+            `[task-aggregator] cache write failed: task=${detail.task.id} employee=${sourceEmployeeId}:`,
+            err,
+          ),
+        )
         return detail
       }
     } catch {
@@ -590,7 +603,11 @@ export async function proxyUpdateTask(
 
   const sourceEmployeeId = task.assignee_id ?? target.sourceId
   const sourceGroupId = target.sourceId
-  upsertTaskCache(task, sourceEmployeeId, sourceGroupId, orgId).catch(() => {})
+  // Fire-and-forget: the container already applied the update, so the cache
+  // write is a mirror, not the source of truth.
+  void upsertTaskCache(task, sourceEmployeeId, sourceGroupId, orgId).catch((err) =>
+    console.warn(`[task-aggregator] cache write failed: task=${task.id} employee=${sourceEmployeeId}:`, err),
+  )
   return task
 }
 
@@ -620,7 +637,9 @@ export async function proxyDeleteTask(taskId: string, orgId: string): Promise<bo
   }
 
   // Remove from cache regardless
-  await prisma.employeeTask.delete({ where: { id: taskId } }).catch(() => {})
+  await prisma.employeeTask
+    .delete({ where: { id: taskId } })
+    .catch((err) => console.warn(`[task-aggregator] cache delete failed: task=${taskId} org=${orgId}:`, err))
   return true
 }
 
@@ -649,7 +668,11 @@ export async function proxySubmitReview(
 
   const sourceEmployeeId = task.assignee_id ?? target.sourceId
   const sourceGroupId = target.sourceId
-  upsertTaskCache(task, sourceEmployeeId, sourceGroupId, orgId).catch(() => {})
+  // Fire-and-forget: the container already recorded the review, so the cache
+  // write is a mirror, not the source of truth.
+  void upsertTaskCache(task, sourceEmployeeId, sourceGroupId, orgId).catch((err) =>
+    console.warn(`[task-aggregator] cache write failed: task=${task.id} employee=${sourceEmployeeId}:`, err),
+  )
   return task
 }
 

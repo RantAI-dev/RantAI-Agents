@@ -24,6 +24,7 @@ import {
   updateKnowledgeDocumentWithGroups,
 } from "./repository"
 import { recordKnowledgeAudit } from "@/lib/audit/knowledge"
+import { createWithinKnowledgeQuota, KnowledgeQuotaExceededError } from "@/lib/quota/knowledge"
 import type { KnowledgeDocumentCreateInput, KnowledgeDocumentUpdateInput } from "./schema"
 
 
@@ -35,6 +36,44 @@ import {
   type KnowledgeDocumentContext,
   type ServiceError,
 } from "./service-shared"
+
+/** Same shape `createKnowledgeDocument` returns; runs on the quota transaction's client. */
+const DOCUMENT_CREATE_INCLUDE = {
+  groups: { include: { group: { select: { id: true, name: true, color: true } } } },
+} satisfies Prisma.DocumentInclude
+
+/**
+ * Create the Document row inside the quota transaction (CG-E4). The cheap
+ * pre-check earlier in each path rejects before S3/extraction; this is the
+ * check that holds under concurrent uploads. Returns the 413 the caller
+ * should surface when the quota is hit, and best-effort deletes the already
+ * stored object so a rejected upload does not leak an S3 key.
+ */
+async function createDocumentWithinQuota(
+  organizationId: string | null,
+  s3Key: string | undefined,
+  data: Prisma.DocumentCreateArgs["data"]
+): Promise<
+  | { ok: true; document: Prisma.DocumentGetPayload<{ include: typeof DOCUMENT_CREATE_INCLUDE }> }
+  | { ok: false; status: 413; error: string }
+> {
+  try {
+    const document = await createWithinKnowledgeQuota(organizationId, data.fileSize ?? 0, (tx) =>
+      tx.document.create({ data, include: DOCUMENT_CREATE_INCLUDE })
+    )
+    return { ok: true, document }
+  } catch (err) {
+    if (!(err instanceof KnowledgeQuotaExceededError)) throw err
+    if (s3Key) {
+      // Not awaited on the request path: the rejection is already decided and
+      // an orphaned object is only a cost, not a correctness problem.
+      void deleteFile(s3Key).catch((e) =>
+        console.warn(`[Knowledge API] quota-rejected upload: S3 delete failed for ${s3Key}:`, e)
+      )
+    }
+    return { ok: false, status: 413, error: err.quota.reason ?? "Knowledge base quota exceeded" }
+  }
+}
 
 // Read and write paths live in sibling modules; re-exported here so every
 // existing consumer keeps importing "./service".
@@ -210,41 +249,47 @@ export async function createKnowledgeDocumentForDashboard(params: {
 
   // Background: the placeholder Document (+ its groups) was created at enqueue.
   // Fill in the now-extracted content instead of creating a second row.
-  const document = isBackground
-    ? await (async () => {
-        await replaceKnowledgeDocumentContent(documentId, {
-          content: sanitize(content),
-          s3Key,
-          fileType,
-          fileSize,
-          mimeType,
-        })
-        const doc = await findKnowledgeDocumentById(documentId)
-        if (!doc) throw new Error(`Placeholder document ${documentId} not found`)
-        return doc
-      })()
-    : await createKnowledgeDocument({
-        id: documentId,
-        title: sanitize(title),
-        content: sanitize(content),
-        categories,
-        subcategory: params.input.subcategory || null,
-        metadata: { fileType } as Prisma.InputJsonValue,
-        s3Key,
-        fileType,
-        fileSize,
-        mimeType,
-        organizationId: params.context.organizationId || null,
-        createdBy: params.context.userId,
-        groups:
-          groupIds.length > 0
-            ? {
-                create: groupIds.map((groupId) => ({
-                  groupId,
-                })),
-              }
-            : undefined,
-      })
+  let document: Awaited<ReturnType<typeof createKnowledgeDocument>>
+  if (isBackground) {
+    await replaceKnowledgeDocumentContent(documentId, {
+      content: sanitize(content),
+      s3Key,
+      fileType,
+      fileSize,
+      mimeType,
+    })
+    const doc = await findKnowledgeDocumentById(documentId)
+    if (!doc) throw new Error(`Placeholder document ${documentId} not found`)
+    document = doc
+  } else {
+    const created = await createDocumentWithinQuota(params.context.organizationId || null, s3Key, {
+      id: documentId,
+      title: sanitize(title),
+      content: sanitize(content),
+      categories,
+      subcategory: params.input.subcategory || null,
+      metadata: { fileType } as Prisma.InputJsonValue,
+      s3Key,
+      fileType,
+      fileSize,
+      mimeType,
+      organizationId: params.context.organizationId || null,
+      createdBy: params.context.userId,
+      groups:
+        groupIds.length > 0
+          ? {
+              create: groupIds.map((groupId) => ({
+                groupId,
+              })),
+            }
+          : undefined,
+    })
+    if (!created.ok) {
+      if (ingestJobId) await recordIngestJobFailure(ingestJobId, created.error)
+      return { status: created.status, error: created.error }
+    }
+    document = created.document
+  }
 
   // Indexing (chunk → entities → figures → embed → store) lives in the engine.
   // Embed/store failures throw; the catch below owns the app-side recovery
@@ -394,7 +439,7 @@ export async function enqueueFileIngest(params: {
     return { status: 502, error: "Failed to store the uploaded file. Please try again." }
   }
 
-  const document = await createKnowledgeDocument({
+  const created = await createDocumentWithinQuota(params.context.organizationId || null, s3Key, {
     id: documentId,
     title,
     content: "",
@@ -410,6 +455,10 @@ export async function enqueueFileIngest(params: {
     status: "processing",
     groups: groupIds.length > 0 ? { create: groupIds.map((groupId) => ({ groupId })) } : undefined,
   })
+  if (!created.ok) {
+    return { status: created.status, error: created.error }
+  }
+  const document = created.document
 
   const jobId = await createIngestJob({
     organizationId: params.context.organizationId,
@@ -474,7 +523,16 @@ export async function processIngestJob(
   const markFailed = async (reason: string) => {
     await recordIngestJobFailure(job.id, reason)
     if (job.documentId) {
-      await prisma.document.update({ where: { id: job.documentId }, data: { status: "failed" } }).catch(() => {})
+      // The job is already recorded as failed above; if this status flip also
+      // fails the card would show "processing" forever, so it must be visible.
+      await prisma.document
+        .update({ where: { id: job.documentId }, data: { status: "failed" } })
+        .catch((err) =>
+          console.error(
+            `[Knowledge API] mark document failed: document=${job.documentId} org=${job.organizationId} job=${job.id}:`,
+            err
+          )
+        )
     }
   }
 

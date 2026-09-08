@@ -23,6 +23,22 @@ vi.mock("./repository", () => ({
   updateKnowledgeDocumentWithGroups: vi.fn(),
 }))
 
+// The Document row is created inside the quota transaction (CG-E4), so the
+// service reaches prisma directly for that one write; the repository mock
+// above no longer sees it.
+const txDocumentCreate = vi.fn()
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    $transaction: vi.fn((fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        organization: { findUnique: vi.fn(async () => ({ maxDocuments: null, maxStorageBytes: null })) },
+        document: { create: txDocumentCreate, count: vi.fn(async () => 0), aggregate: vi.fn() },
+      })
+    ),
+    document: { update: vi.fn(), delete: vi.fn() },
+  },
+}))
+
 vi.mock("@/lib/rag", () => ({
   detectFileType: vi.fn(),
   generateEmbeddings: vi.fn(),
@@ -107,7 +123,7 @@ describe("dashboard knowledge documents service", () => {
   })
 
   it("creates a JSON knowledge document", async () => {
-    vi.mocked(repository.createKnowledgeDocument).mockResolvedValue({
+    txDocumentCreate.mockResolvedValue({
       id: "doc_1",
       title: "Doc",
       categories: ["FAQ"],
@@ -141,6 +157,27 @@ describe("dashboard knowledge documents service", () => {
       // JSON/prose runs the entity step under the per-type policy.
       enhanced: true,
     })
+  })
+
+  it("returns 413 when the in-transaction quota guard rejects the create", async () => {
+    const { KnowledgeQuotaExceededError } = await import("@/lib/quota/knowledge")
+    const { prisma } = await import("@/lib/prisma")
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce(
+      new KnowledgeQuotaExceededError("org_1", {
+        allowed: false,
+        reason: "Document quota exceeded: 3/3",
+        current: { documents: 3, storageBytes: 0 },
+        limits: { maxDocuments: 3, maxStorageBytes: null },
+      })
+    )
+
+    const result = await createKnowledgeDocumentForDashboard({
+      context: { userId: "user_1", organizationId: "org_1", role: "owner" },
+      input: { kind: "json", title: "Doc", content: "Hello", categories: [], groupIds: [] } as never,
+    })
+
+    expect(result).toEqual({ status: 413, error: "Document quota exceeded: 3/3" })
+    expect(txDocumentCreate).not.toHaveBeenCalled()
   })
 
   it("updates a document and its groups", async () => {

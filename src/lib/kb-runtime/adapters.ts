@@ -153,7 +153,12 @@ const jobs: JobStore = {
   },
 
   async touch(jobId) {
-    await prisma.ingestJob.update({ where: { id: jobId }, data: { updatedAt: new Date() } }).catch(() => {})
+    // Best-effort: a missed heartbeat only risks a stale-reclaim on this job
+    // later, which is safe (attempt is bounded); aborting an in-progress
+    // ingest over it would be strictly worse, so we log and move on.
+    await prisma.ingestJob
+      .update({ where: { id: jobId }, data: { updatedAt: new Date() } })
+      .catch((err) => console.warn(`[ingest-job] heartbeat failed: job=${jobId}:`, err))
   },
 
   async reclaimStale(staleMs, maxAttempts) {
