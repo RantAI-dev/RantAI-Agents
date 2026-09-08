@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { verifyRuntimeToken } from "@/lib/digital-employee/runtime-auth"
+import { bindRuntimeEmployeeId, requireRuntimeIdentity } from "@/lib/digital-employee/runtime-auth"
 import {
   RuntimeMessageParamsSchema,
   RuntimeMessageStatusQuerySchema,
@@ -13,10 +13,8 @@ interface RouteParams {
 
 export async function GET(req: NextRequest, { params }: RouteParams) {
   try {
-    const token = req.headers.get("authorization")?.replace("Bearer ", "")
-    if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-    await verifyRuntimeToken(token)
+    const auth = await requireRuntimeIdentity(req)
+    if (auth.response) return auth.response
 
     const parsedParams = RuntimeMessageParamsSchema.safeParse(await params)
     if (!parsedParams.success || !parsedParams.data.id) {
@@ -26,11 +24,15 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     const parsedQuery = RuntimeMessageStatusQuerySchema.safeParse({
       employeeId: req.nextUrl.searchParams.get("employeeId") ?? undefined,
     })
-    if (!parsedQuery.success || !parsedQuery.data.employeeId) {
-      return NextResponse.json({ error: "employeeId query param required" }, { status: 400 })
+    const employeeId = bindRuntimeEmployeeId(
+      parsedQuery.success ? parsedQuery.data.employeeId : undefined,
+      auth.identity
+    )
+    if (!employeeId) {
+      return NextResponse.json({ error: "Token mismatch" }, { status: 403 })
     }
 
-    const result = await getRuntimeMessageStatus(parsedParams.data.id, parsedQuery.data.employeeId)
+    const result = await getRuntimeMessageStatus(parsedParams.data.id, employeeId)
     if (isHttpServiceError(result)) {
       return NextResponse.json({ error: result.error }, { status: result.status })
     }
