@@ -22,7 +22,7 @@ export async function findActiveWorkflows() {
 export async function findApiEnabledWorkflowByKey(apiKey: string) {
   return prisma.workflow.findFirst({
     where: { apiKey, apiEnabled: true },
-    select: { id: true },
+    select: { id: true, organizationId: true },
   })
 }
 

@@ -139,7 +139,10 @@ describe("workflows-public service", () => {
   })
 
   it("returns discoverable workflows for valid key", async () => {
-    vi.mocked(repository.findApiEnabledWorkflowByKey).mockResolvedValue({ id: "wf_1" } as never)
+    vi.mocked(repository.findApiEnabledWorkflowByKey).mockResolvedValue({
+      id: "wf_1",
+      organizationId: "org_1",
+    } as never)
     vi.mocked(repository.findDiscoverableWorkflows).mockResolvedValue([
       { id: "wf_1", name: "Fraud Check", mode: "STANDARD", description: null },
     ] as never)
@@ -156,6 +159,7 @@ describe("workflows-public service", () => {
     })
     expect(repository.findDiscoverableWorkflows).toHaveBeenCalledWith({
       status: "ACTIVE",
+      organizationId: "org_1",
       name: { contains: "fraud", mode: "insensitive" },
       mode: "STANDARD",
       apiEnabled: true,

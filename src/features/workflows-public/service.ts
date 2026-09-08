@@ -355,7 +355,12 @@ export async function discoverPublicWorkflows(params: {
     return { status: 403, error: "Invalid API key" }
   }
 
-  const where: Prisma.WorkflowWhereInput = { status: "ACTIVE" }
+  // CG-X1: the key only proves membership of one org; discovery must not
+  // enumerate other tenants' workflows. A null org key sees only null-org rows.
+  const where: Prisma.WorkflowWhereInput = {
+    status: "ACTIVE",
+    organizationId: validWorkflow.organizationId,
+  }
   if (params.query.name) {
     where.name = {
       contains: params.query.name,
