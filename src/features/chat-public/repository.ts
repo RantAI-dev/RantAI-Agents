@@ -99,9 +99,10 @@ export async function readChatAttachment(fileId: string) {
   }
 }
 
-export async function findActiveConversations() {
+export async function findActiveConversations(organizationId: string) {
   return prisma.conversation.findMany({
     where: {
+      organizationId,
       status: {
         in: ["WAITING_FOR_AGENT", "AGENT_CONNECTED"],
       },
@@ -122,11 +123,12 @@ export async function findActiveConversations() {
   })
 }
 
-export async function createConversation(sessionId: string) {
+export async function createConversation(sessionId: string, organizationId: string) {
   return prisma.conversation.create({
     data: {
       sessionId,
       status: "AI_ACTIVE",
+      organizationId,
     },
   })
 }
@@ -150,9 +152,9 @@ export async function validateOwnedSessionId(
   return row ? sessionId : null
 }
 
-export async function findConversationMessages(conversationId: string) {
+export async function findConversationMessages(conversationId: string, organizationId: string) {
   return prisma.message.findMany({
-    where: { conversationId },
+    where: { conversationId, conversation: { organizationId } },
     orderBy: { createdAt: "asc" },
     select: {
       id: true,
@@ -163,9 +165,10 @@ export async function findConversationMessages(conversationId: string) {
   })
 }
 
-export async function findConversationStatus(conversationId: string) {
-  return prisma.conversation.findUnique({
-    where: { id: conversationId },
+// Tenant-scoped: findFirst because organizationId is not in a unique index.
+export async function findConversationStatus(conversationId: string, organizationId: string) {
+  return prisma.conversation.findFirst({
+    where: { id: conversationId, organizationId },
     select: { status: true },
   })
 }

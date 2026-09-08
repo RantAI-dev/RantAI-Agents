@@ -47,6 +47,11 @@ model Conversation {
   customerPhone   String?
   agentId         String?
   agent           User?     @relation(fields: [agentId], references: [id])
+  // Tenant owner. Nullable because anonymous customer channels (widget /
+  // socket / WhatsApp) may not know an org at create time; every dashboard
+  // read filters on it, so a null row is invisible to the dashboard (fail
+  // closed) rather than visible to everyone.
+  organizationId  String?
   messages        Message[]
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -57,6 +62,7 @@ model Conversation {
   @@index([channel])
   @@index([agentId])
   @@index([createdAt])
+  @@index([organizationId, status])
 }
 
 // Individual messages in a conversation

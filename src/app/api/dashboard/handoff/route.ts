@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
+import { resolveActiveOrg } from "@/lib/org-context"
 import { HandoffStatusQuerySchema } from "@/features/handoff/schema"
 import {
   createDashboardHandoffRequest,
@@ -14,6 +15,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
+    const orgContext = await resolveActiveOrg(req, session.user.id)
+    if (!orgContext) {
+      return NextResponse.json({ error: "Organization required" }, { status: 400 })
+    }
+
     const body = await req.json()
 
     const result = await createDashboardHandoffRequest({
@@ -21,6 +27,7 @@ export async function POST(req: Request) {
         userId: session.user.id,
         userName: session.user.name || null,
         userEmail: session.user.email || null,
+        organizationId: orgContext.organizationId,
       },
       input: body,
     })
@@ -43,6 +50,11 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
+    const orgContext = await resolveActiveOrg(req, session.user.id)
+    if (!orgContext) {
+      return NextResponse.json({ error: "Organization required" }, { status: 400 })
+    }
+
     const parsedQuery = HandoffStatusQuerySchema.safeParse(
       Object.fromEntries(new URL(req.url).searchParams.entries())
     )
@@ -52,6 +64,7 @@ export async function GET(req: Request) {
 
     const result = await getDashboardHandoffStatus({
       conversationId: parsedQuery.data.conversationId,
+      organizationId: orgContext.organizationId,
       after: parsedQuery.data.after || null,
     })
 

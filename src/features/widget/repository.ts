@@ -33,6 +33,7 @@ export async function findWidgetAssistantById(assistantId: string) {
       emoji: true,
       description: true,
       liveChatEnabled: true,
+      organizationId: true,
     },
   })
 }
@@ -42,6 +43,7 @@ export async function createWidgetConversation(params: {
   customerName: string
   customerEmail?: string
   productInterest?: string
+  organizationId: string | null
 }) {
   return prisma.conversation.create({
     data: {
@@ -52,6 +54,7 @@ export async function createWidgetConversation(params: {
       customerEmail: params.customerEmail,
       productInterest: params.productInterest,
       handoffAt: new Date(),
+      organizationId: params.organizationId,
     },
   })
 }

@@ -72,6 +72,7 @@ describe("dashboard handoff service", () => {
         userId: "user_1",
         userName: "Ada",
         userEmail: "ada@example.com",
+        organizationId: "org_1",
       },
       input: {
         assistantId: "assistant_1",
@@ -106,6 +107,7 @@ describe("dashboard handoff service", () => {
 
     const result = await getDashboardHandoffStatus({
       conversationId: "missing",
+      organizationId: "org_1",
     })
 
     expect(result).toEqual({ status: 404, error: "Conversation not found" })
@@ -113,6 +115,7 @@ describe("dashboard handoff service", () => {
 
   it("returns 400 when sending a message without required fields", async () => {
     const result = await sendDashboardHandoffMessage({
+      organizationId: "org_1",
       input: { conversationId: "", content: "" },
     })
 
@@ -129,6 +132,7 @@ describe("dashboard handoff service", () => {
     } as never)
 
     const result = await sendDashboardHandoffMessage({
+      organizationId: "org_1",
       input: { conversationId: "conversation_1", content: "Hello" },
     })
 

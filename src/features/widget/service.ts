@@ -212,12 +212,19 @@ export async function createWidgetHandoff(params: {
   })
   if (isServiceError(access)) return access
 
+  // Set organizationId from the assistant behind this embed key (cheap, and
+  // keeps the new row visible in that org's dashboard). A global/system
+  // assistant has no org — the row stays null and is invisible to every
+  // dashboard, matching the fail-closed default on Conversation.
+  const assistant = await findWidgetAssistantById(access.assistantId)
+
   const sessionId = `widget_${access.id}_${Date.now()}`
   const conversation = await createWidgetConversation({
     sessionId,
     customerName: params.input.customerName || "Widget Visitor",
     customerEmail: params.input.customerEmail,
     productInterest: params.input.productInterest,
+    organizationId: assistant?.organizationId ?? null,
   })
 
   if (params.input.chatHistory && params.input.chatHistory.length > 0) {

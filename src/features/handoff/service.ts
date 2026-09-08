@@ -19,6 +19,8 @@ export interface HandoffActor {
   userId: string
   userName: string | null
   userEmail: string | null
+  /** Active org of the caller; the conversation is created under it. */
+  organizationId: string
 }
 
 export interface HandoffMessageItem {
@@ -79,6 +81,7 @@ export async function createDashboardHandoffRequest(params: {
     customerEmail,
     productInterest: params.input.assistantId || undefined,
     handoffAt: new Date(),
+    organizationId: params.actor.organizationId,
   })
 
   if (Array.isArray(params.input.chatHistory)) {
@@ -123,7 +126,7 @@ export async function createDashboardHandoffRequest(params: {
     await broadcastQueueUpdate(io)
   }
 
-  const waitingCount = await countWaitingConversations()
+  const waitingCount = await countWaitingConversations(params.actor.organizationId)
 
   return {
     conversationId: conversation.id,
@@ -137,15 +140,20 @@ export async function createDashboardHandoffRequest(params: {
  */
 export async function getDashboardHandoffStatus(params: {
   conversationId: string
+  organizationId: string
   after?: string | null
 }): Promise<HandoffStatusResponse | ServiceError> {
-  const conversation = await findConversationById(params.conversationId)
+  const conversation = await findConversationById(params.conversationId, params.organizationId)
   if (!conversation) {
     return { status: 404, error: "Conversation not found" }
   }
 
   const afterDate = params.after ? new Date(params.after) : undefined
-  const messages = await findMessagesAfterConversation(params.conversationId, afterDate)
+  const messages = await findMessagesAfterConversation(
+    params.conversationId,
+    params.organizationId,
+    afterDate
+  )
 
   return {
     status: conversation.status,
@@ -168,13 +176,17 @@ export async function getDashboardHandoffStatus(params: {
  * Saves a dashboard-to-agent handoff message and emits it to the conversation room.
  */
 export async function sendDashboardHandoffMessage(params: {
+  organizationId: string
   input: HandoffMessageInput
 }): Promise<{ messageId: string } | ServiceError> {
   if (!params.input.conversationId || !params.input.content) {
     return { status: 400, error: "conversationId and content are required" }
   }
 
-  const conversation = await findConversationById(params.input.conversationId)
+  const conversation = await findConversationById(
+    params.input.conversationId,
+    params.organizationId
+  )
   if (!conversation) {
     return { status: 404, error: "Conversation not found" }
   }

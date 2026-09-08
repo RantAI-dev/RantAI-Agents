@@ -8,6 +8,7 @@ export async function createConversation(data: {
   customerEmail?: string
   productInterest?: string
   handoffAt: Date
+  organizationId: string
 }) {
   return prisma.conversation.create({
     data,
@@ -32,29 +33,34 @@ export async function createMessage(data: {
   })
 }
 
-export async function findConversationById(conversationId: string) {
-  return prisma.conversation.findUnique({
-    where: { id: conversationId },
+// Tenant-scoped: a conversation id from another org resolves to null (404),
+// never to the row. `findFirst` because organizationId is not part of a
+// unique index.
+export async function findConversationById(conversationId: string, organizationId: string) {
+  return prisma.conversation.findFirst({
+    where: { id: conversationId, organizationId },
     include: {
       agent: { select: { name: true } },
     },
   })
 }
 
-export async function findConversationSessionId(conversationId: string) {
-  return prisma.conversation.findUnique({
-    where: { id: conversationId },
+export async function findConversationSessionId(conversationId: string, organizationId: string) {
+  return prisma.conversation.findFirst({
+    where: { id: conversationId, organizationId },
     select: { sessionId: true },
   })
 }
 
 export async function findMessagesAfterConversation(
   conversationId: string,
+  organizationId: string,
   after?: Date
 ) {
   return prisma.message.findMany({
     where: {
       conversationId,
+      conversation: { organizationId },
       role: { in: ["AGENT", "SYSTEM"] },
       ...(after ? { createdAt: { gt: after } } : {}),
     },
@@ -68,8 +74,8 @@ export async function findMessagesAfterConversation(
   })
 }
 
-export async function countWaitingConversations() {
+export async function countWaitingConversations(organizationId: string) {
   return prisma.conversation.count({
-    where: { status: "WAITING_FOR_AGENT" },
+    where: { status: "WAITING_FOR_AGENT", organizationId },
   })
 }

@@ -50,6 +50,9 @@ describe("chat-public service", () => {
 
   it("returns mapped messages with ISO timestamp strings", async () => {
     const createdAt = new Date("2026-03-23T00:00:00.000Z")
+    vi.mocked(repository.findConversationStatus).mockResolvedValue({
+      status: "AI_ACTIVE",
+    } as never)
     vi.mocked(repository.findConversationMessages).mockResolvedValue([
       {
         id: "msg_1",
@@ -59,7 +62,10 @@ describe("chat-public service", () => {
       },
     ])
 
-    const result = await listConversationMessages({ conversationId: "conv_1" })
+    const result = await listConversationMessages({
+      conversationId: "conv_1",
+      organizationId: "org_1",
+    })
 
     expect(result).toEqual({
       messages: [
@@ -73,10 +79,25 @@ describe("chat-public service", () => {
     })
   })
 
+  it("returns 404 when conversation is not found for the org (messages)", async () => {
+    vi.mocked(repository.findConversationStatus).mockResolvedValue(null)
+
+    const result = await listConversationMessages({
+      conversationId: "missing",
+      organizationId: "org_1",
+    })
+
+    expect(result).toEqual({ status: 404, error: "Not found" })
+    expect(repository.findConversationMessages).not.toHaveBeenCalled()
+  })
+
   it("returns 404 when conversation status is missing", async () => {
     vi.mocked(repository.findConversationStatus).mockResolvedValue(null)
 
-    const result = await getConversationStatus({ conversationId: "missing" })
+    const result = await getConversationStatus({
+      conversationId: "missing",
+      organizationId: "org_1",
+    })
 
     expect(result).toEqual({ status: 404, error: "Not found" })
   })
@@ -95,9 +116,10 @@ describe("chat-public service", () => {
       { id: "conv_2" },
     ] as never)
 
-    const result = await listConversations()
+    const result = await listConversations("org_1")
 
     expect(result).toEqual([{ id: "conv_1" }, { id: "conv_2" }])
+    expect(repository.findActiveConversations).toHaveBeenCalledWith("org_1")
   })
 
   it("creates a conversation record", async () => {
@@ -107,7 +129,10 @@ describe("chat-public service", () => {
       status: "AI_ACTIVE",
     } as never)
 
-    const result = await createConversationRecord({ sessionId: "session_1" })
+    const result = await createConversationRecord({
+      sessionId: "session_1",
+      organizationId: "org_1",
+    })
 
     expect(result).toEqual({
       id: "conv_1",

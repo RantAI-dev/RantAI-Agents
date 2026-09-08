@@ -1843,9 +1843,9 @@ export async function getChatAttachment(fileId: string) {
   }
 }
 
-export async function listConversations() {
+export async function listConversations(organizationId: string) {
   try {
-    return await findActiveConversations()
+    return await findActiveConversations(organizationId)
   } catch (error) {
     console.error("Error fetching conversations:", error)
     return {
@@ -1855,9 +1855,12 @@ export async function listConversations() {
   }
 }
 
-export async function createConversationRecord(params: { sessionId: string }) {
+export async function createConversationRecord(params: {
+  sessionId: string
+  organizationId: string
+}) {
   try {
-    return await createConversation(params.sessionId)
+    return await createConversation(params.sessionId, params.organizationId)
   } catch (error) {
     console.error("Error creating conversation:", error)
     return {
@@ -1867,9 +1870,24 @@ export async function createConversationRecord(params: { sessionId: string }) {
   }
 }
 
-export async function listConversationMessages(params: { conversationId: string }) {
+export async function listConversationMessages(params: {
+  conversationId: string
+  organizationId: string
+}) {
   try {
-    const messages = await findConversationMessages(params.conversationId)
+    // Resolve the conversation through the org first so a foreign id is a
+    // 404, not an empty list that looks like a legitimate empty thread.
+    const conversation = await findConversationStatus(
+      params.conversationId,
+      params.organizationId
+    )
+    if (!conversation) {
+      return { status: 404, error: "Not found" } satisfies ChatPublicServiceError
+    }
+    const messages = await findConversationMessages(
+      params.conversationId,
+      params.organizationId
+    )
     return {
       messages: messages.map((message) => ({
         id: message.id,
@@ -1887,9 +1905,15 @@ export async function listConversationMessages(params: { conversationId: string 
   }
 }
 
-export async function getConversationStatus(params: { conversationId: string }) {
+export async function getConversationStatus(params: {
+  conversationId: string
+  organizationId: string
+}) {
   try {
-    const conversation = await findConversationStatus(params.conversationId)
+    const conversation = await findConversationStatus(
+      params.conversationId,
+      params.organizationId
+    )
     if (!conversation) {
       return { status: 404, error: "Not found" } satisfies ChatPublicServiceError
     }

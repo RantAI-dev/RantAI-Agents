@@ -14,6 +14,33 @@ import { authenticateAgentApiKey } from "@/features/agent-api-keys/service"
 // Store for online agents
 const onlineAgents = new Map<string, string>() // agentId -> socketId
 
+// Conversation.organizationId is nullable (see the CG-X1 migration note on the
+// Prisma model): legacy/customer-created rows without an org signal stay
+// null and are never matched here, so they can't be joined by any agent.
+// `agentId` on these socket events is client-supplied and not otherwise
+// verified — this check stops a caller from attaching to another org's
+// conversation by id even while that broader gap remains.
+async function agentBelongsToConversationOrg(
+  agentId: string | undefined,
+  conversationId: string
+): Promise<boolean> {
+  if (!agentId) return false
+  const conversation = await prisma.conversation.findUnique({
+    where: { id: conversationId },
+    select: { organizationId: true },
+  })
+  if (!conversation?.organizationId) return false
+  const membership = await prisma.organizationMember.findFirst({
+    where: {
+      userId: agentId,
+      organizationId: conversation.organizationId,
+      acceptedAt: { not: null },
+    },
+    select: { id: true },
+  })
+  return membership !== null
+}
+
 // Share IO instance via globalThis so API routes can access it.
 // Next.js bundler (Turbopack/webpack) may create separate module instances
 // for the custom server vs API routes, so module-level vars aren't shared.
@@ -501,6 +528,7 @@ export function initSocketServer(httpServer: HTTPServer): IOServer {
 
     // Agent goes online
     socket.on("agent:online", async ({ agentId }) => {
+      socket.data.agentId = agentId
       onlineAgents.set(agentId, socket.id)
       socket.join("agents")
       socket.join(`agent:${agentId}`)
@@ -541,6 +569,10 @@ export function initSocketServer(httpServer: HTTPServer): IOServer {
     // Agent accepts a conversation
     socket.on("agent:accept", async ({ agentId, conversationId }) => {
       try {
+        if (!(await agentBelongsToConversationOrg(agentId, conversationId))) {
+          console.warn(`Agent ${agentId} denied accept on conversation ${conversationId}: cross-org or unowned`)
+          return
+        }
         const conversation = await prisma.conversation.update({
           where: { id: conversationId },
           data: {
@@ -598,8 +630,14 @@ export function initSocketServer(httpServer: HTTPServer): IOServer {
     })
 
     // Agent sends a message
-    socket.on("agent:message", async ({ conversationId, content }) => {
+    socket.on("agent:message", async ({ agentId, conversationId, content }) => {
       try {
+        const senderId = agentId ?? socket.data.agentId
+        if (!(await agentBelongsToConversationOrg(senderId, conversationId))) {
+          console.warn(`Agent ${senderId} denied message on conversation ${conversationId}: cross-org or unowned`)
+          return
+        }
+
         const conversation = await prisma.conversation.findUnique({
           where: { id: conversationId },
         })
@@ -655,6 +693,11 @@ export function initSocketServer(httpServer: HTTPServer): IOServer {
     // Agent rejoins a conversation room (after page refresh / reconnect)
     socket.on("agent:rejoin-conversation", async ({ agentId, conversationId }) => {
       try {
+        if (!(await agentBelongsToConversationOrg(agentId, conversationId))) {
+          console.warn(`Agent ${agentId} denied rejoin on conversation ${conversationId}: cross-org or unowned`)
+          return
+        }
+
         const conversation = await prisma.conversation.findUnique({
           where: { id: conversationId },
         })
@@ -674,6 +717,10 @@ export function initSocketServer(httpServer: HTTPServer): IOServer {
 
     // Agent typing indicator
     socket.on("agent:typing", async ({ conversationId }) => {
+      if (!(await agentBelongsToConversationOrg(socket.data.agentId, conversationId))) {
+        return
+      }
+
       const conversation = await prisma.conversation.findUnique({
         where: { id: conversationId },
       })
@@ -683,7 +730,9 @@ export function initSocketServer(httpServer: HTTPServer): IOServer {
       }
     })
 
-    // Agent leaves conversation view (goes back without resolving)
+    // Agent leaves conversation view (goes back without resolving). Leaving a
+    // socket.io room is not itself sensitive (no data is read or written), so
+    // this stays unscoped — the room join it undoes is what's guarded above.
     socket.on("agent:leave-conversation", async ({ conversationId }) => {
       try {
         const conversation = await prisma.conversation.findUnique({
@@ -702,6 +751,11 @@ export function initSocketServer(httpServer: HTTPServer): IOServer {
     // Agent resolves conversation
     socket.on("agent:resolve", async ({ agentId, conversationId }) => {
       try {
+        if (!(await agentBelongsToConversationOrg(agentId, conversationId))) {
+          console.warn(`Agent ${agentId} denied resolve on conversation ${conversationId}: cross-org or unowned`)
+          return
+        }
+
         const conversation = await prisma.conversation.update({
           where: { id: conversationId },
           data: {
