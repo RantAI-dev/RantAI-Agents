@@ -122,11 +122,28 @@ export interface TextUnit {
   page: number | null
 }
 
-/** Number + title + page of one heading candidate. */
+/** Number + title + page + shape of one heading candidate. */
 interface HeadingCandidate {
   number: number
   title: string
   page: number | null
+  /**
+   * How much the occurrence looks like the line that OPENS the chapter —
+   * the one whose page a picker must report:
+   *
+   *   0 — a clean heading (no printed page number after the title) near the
+   *       top of its page/chunk: a chapter opening;
+   *   1 — a clean heading deeper in the page (its chunk can begin with the
+   *       tail of the previous page, pushing the opening down);
+   *   2 — the title line carries a trailing number: a contents entry or a
+   *       running header ("… Pengamatannya 7", "… Keamanannya .205").
+   *
+   * When a chapter number occurs more than once, the best rank wins (first
+   * occurrence among equals) — the live failure this fixes was chapters 4
+   * and 5 of IPA Kelas 7 reporting the Daftar Isi pages 3 and 4, because
+   * the first match in the book is the contents line.
+   */
+  rank: 0 | 1 | 2
 }
 
 /**
@@ -150,6 +167,21 @@ function headingTitlePart(raw: string): string | null {
   return t
 }
 
+/** The mark of a contents entry or a running header: the title line ends in
+ *  a printed page number ("… Pengamatannya 7", "… Keamanannya .205",
+ *  "… Perubahannya .... 84"). The line that opens a chapter never does. */
+const TRAILING_PAGE_NUMBER = /[.\s]+\d{1,4}\s*$/
+
+/** A contents-entry line even when its "Bab N" part is unusable: dot
+ *  leaders into a small number. Two of these on one page is a Daftar Isi
+ *  whatever else the page says. */
+const DOT_LEADER_ENTRY = /\.{2,}[\s.]*\d{1,4}\s*$/
+
+/** A chapter opening is the page's first content lines, not something
+ *  half-way down: allow for a running header and a line of furniture
+ *  above it. */
+const OPENING_MAX_LINE = 2 // 0-based: lines 0, 1 and 2
+
 /** One line stripped of the markdown furniture the extractors add. */
 function bareLine(line: string): string {
   return line
@@ -160,17 +192,43 @@ function bareLine(line: string): string {
 
 /**
  * Chapter headings found in a document's text units (chunks in document
- * order, or a remote document's page texts), first occurrence per chapter
+ * order, or a remote document's page texts), best occurrence per chapter
  * number. Entries whose number does not parse are skipped — a number is the
  * one thing this source relies on to dedupe repeated running headers.
+ *
+ * ── Contents pages (the fix this carries) ─────────────────────────────────
+ *
+ * The old scan took the FIRST line a number matched on, so the Daftar Isi —
+ * which sits before every chapter and repeats every title — won, and IPA
+ * Kelas 7 listed "Suhu dan Perubahannya" at TOC page 3. Two rules now keep
+ * the picker on chapter openings:
+ *
+ *   1. a unit that looks like a contents page contributes nothing. That is
+ *      several clean headings on one page (no real page opens two chapters;
+ *      every running header observed in this corpus keeps its printed page
+ *      number, so a real page holds at most one clean heading), several
+ *      trailing-numbered headings, several dot-leader entry lines, or — as
+ *      before — three or more headings of any shape. Chunks split a long
+ *      Daftar Isi so each piece can carry two entries; the ≥2 thresholds,
+ *      not the old ≥3, are what catch those pieces.
+ *   2. when a number survives on several pages, the occurrence that opens
+ *      the chapter (rank 0/1, a clean heading) beats the contents line and
+ *      the running header (rank 2) wherever in the book it sits.
+ *
+ * A number whose every occurrence was dropped is absent, not invented from
+ * a weaker line — same rule as always: titles are never invented.
  */
 export function chaptersFromTextUnits(units: TextUnit[]): Array<Pick<Chapter, "title" | "number" | "page">> {
   const stream: HeadingCandidate[] = []
 
   for (const unit of units) {
     const cands: HeadingCandidate[] = []
-    for (const line of unit.text.split(/\r?\n/)) {
+    let cleanHeadings = 0
+    let numberedHeadings = 0
+    let dotLeaderEntries = 0
+    for (const [lineIndex, line] of unit.text.split(/\r?\n/).entries()) {
       const bare = bareLine(line)
+      if (DOT_LEADER_ENTRY.test(bare)) dotLeaderEntries++
       // A line holding TWO heading patterns is several contents entries run
       // together, not one heading (real corpus: "Bab 4 Kesetaraan …; Bab V
       // Kesehatan"). Counted on the whole line — the title part alone no
@@ -182,19 +240,30 @@ export function chaptersFromTextUnits(units: TextUnit[]): Array<Pick<Chapter, "t
       if (number === null) continue
       const title = headingTitlePart(m[2])
       if (!title) continue
-      cands.push({ number, title, page: unit.page })
+      const rank: HeadingCandidate["rank"] = TRAILING_PAGE_NUMBER.test(m[2])
+        ? 2
+        : lineIndex <= OPENING_MAX_LINE
+          ? 0
+          : 1
+      if (rank === 2) numberedHeadings++
+      else cleanHeadings++
+      cands.push({ number, title, page: unit.page, rank })
     }
-    // A unit holding several distinct chapters is a contents/index page,
-    // not chapter openings — drop every heading it contains. Real chapter
-    // pages hold at most the opening heading plus the previous chapter's
-    // running header.
-    if (cands.length >= 3) continue
+    // A contents/index page, not chapter openings — drop every heading it
+    // contains. A real chapter page holds at most the opening heading plus
+    // the previous chapter's running header (one clean + one numbered line,
+    // plus at most one dot-leader remnant), so these thresholds never fire
+    // on one.
+    if (cleanHeadings >= 2 || numberedHeadings >= 2 || dotLeaderEntries >= 2 || cands.length >= 3) continue
     stream.push(...cands)
   }
 
   const byNumber = new Map<number, HeadingCandidate>()
   for (const cand of stream) {
-    if (!byNumber.has(cand.number)) byNumber.set(cand.number, cand)
+    const prev = byNumber.get(cand.number)
+    // Best shape wins; among equal shapes the first occurrence (document
+    // order) stays — the opening a reader can turn to.
+    if (!prev || cand.rank < prev.rank) byNumber.set(cand.number, cand)
   }
   return [...byNumber.values()].map((c) => ({ title: c.title, number: c.number, page: c.page }))
 }
