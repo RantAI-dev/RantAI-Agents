@@ -8,7 +8,12 @@ import type { InlineFigureFeed } from "./inline-figures"
 
 /** Sources (KB documents) an answer drew on, for the client to render references. */
 import type { Grounding } from "./grounding"
-import { selectResponseSources, type ScoredSource, type SourceSelection } from "./source-selection"
+import {
+  selectResponseSources,
+  toWireSources,
+  type ScoredSource,
+  type SourceSelection,
+} from "./source-selection"
 
 export type RagSource = {
   title: string
@@ -17,10 +22,13 @@ export type RagSource = {
   assetKey?: string | null
   page?: number | null
   chunkType?: string | null
+  /** Marks sources whose bytes live behind rantai-kb's assets route — read
+   *  by the inline-figure loader and page-link minting, stripped at the wire
+   *  (see source-selection.ts's WIRE_SOURCE_FIELDS). */
   kbOrigin?: "remote"
-  /** These two have always been on the wire objects (service.ts maps them
-   *  from the retrieval result); the type just never said so. */
+  /** Internal — never on the wire; see source-selection.ts. */
   chunkIndex?: number | null
+  /** Internal — never on the wire; see source-selection.ts. */
   anchorChunkIndex?: number | null
   /** The 1-based `[n]` the model was shown for this source — see
    *  source-selection.ts for the verified number ↔ index mapping. */
@@ -124,9 +132,14 @@ export function createSSEStreamResponse(
         )
         // UAT issues 4/7: the final frame carries the filtered selection —
         // cited-only by default — with the `[n]` numbers the model saw.
-        const finalSources = selection
-          ? selectResponseSources(sources as ScoredSource[], fullText, selection)
-          : sources
+        // toWireSources then strips whatever internal fields the list still
+        // carries down to the public contract (source-selection.ts), so the
+        // wire carries only title/section/documentId/assetKey/page/chunkType/
+        // number/cited/page_url — nothing else, on this path or the
+        // no-selection one below.
+        const finalSources = toWireSources(
+          selection ? selectResponseSources(sources as ScoredSource[], fullText, selection) : sources,
+        )
         const finalData = JSON.stringify({
           id: requestId,
           object: "chat.completion.chunk",
@@ -241,10 +254,12 @@ export async function createJsonResponse(
     await Promise.resolve(result.finishReason).catch(() => undefined)
   )
   // UAT issues 4/7: the body carries the cited-only selection by default,
-  // with the `[n]` numbers the model saw.
-  const finalSources = selection
-    ? selectResponseSources(sources as ScoredSource[], text, selection)
-    : sources
+  // with the `[n]` numbers the model saw. toWireSources strips the list to
+  // the public contract on both this and the no-selection path — see the
+  // comment in createSSEStreamResponse.
+  const finalSources = toWireSources(
+    selection ? selectResponseSources(sources as ScoredSource[], text, selection) : sources,
+  )
 
   const body = {
     id: requestId,

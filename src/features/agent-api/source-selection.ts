@@ -154,11 +154,53 @@ export interface SourceSelection {
   ungroundedKeep: boolean
 }
 
-/** One source in its wire shape: today's fields plus the UAT trio. The
- *  internal score fields never ride the response. */
+/** One source in its wire shape: only the public contract's fields (see
+ *  WIRE_SOURCE_FIELDS). The internal fields never ride the response. */
+
+/** The fields a source may carry on the wire — the public contract as
+ *  documented in docs/OpenAPI version 1.3.0. Everything else on a scored
+ *  source (`kbOrigin`, `chunkIndex`, `anchorChunkIndex`, `bestChunkScore`,
+ *  `passesFloor`) is internal: `kbOrigin` tells the inline-figure loader
+ *  where the bytes live, the chunk indexes feed internal lookups, and the
+ *  scores are what the floor was judged on. They are stripped HERE, at the
+ *  one boundary sources leave the app, and nowhere earlier — attachPageUrls
+ *  and the figure feed read the internal objects before the response is
+ *  built. */
+const WIRE_SOURCE_FIELDS = [
+  "title",
+  "section",
+  "documentId",
+  "assetKey",
+  "page",
+  "chunkType",
+  "number",
+  "cited",
+  "page_url",
+] as const
+
+/** Copy ONLY the contract fields of one source. Never mutates — the caller
+ *  keeps its internal objects (kbOrigin and all) for everything that still
+ *  needs them. */
+function pickWireFields(s: RagSource): RagSource {
+  const record = s as unknown as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const key of WIRE_SOURCE_FIELDS) {
+    if (record[key] !== undefined) out[key] = record[key]
+  }
+  return out as unknown as RagSource
+}
+
+/**
+ * The sources about to be serialized into a response, stripped to the
+ * public contract. Applied by both response builders (SSE final frame and
+ * JSON body) so no path can leak an internal field.
+ */
+export function toWireSources(sources: RagSource[]): RagSource[] {
+  return sources.map(pickWireFields)
+}
+
 function toWireSource(s: ScoredSource, cited: boolean): RagSource {
-  const { bestChunkScore: _score, passesFloor: _floor, ...wire } = s
-  return { ...wire, cited }
+  return { ...pickWireFields(s), cited }
 }
 
 /**
