@@ -13,9 +13,10 @@
  * default from grounding.ts, which is what both call sites used before.
  */
 import { resolveRemoteRoute } from "@/lib/kb-client/routing"
-import { remoteHybridRetrieve } from "@/lib/kb-client/remote-hybrid"
+import { remoteHybridRetrieve, remoteHybridRetrieveMultiQuery } from "@/lib/kb-client/remote-hybrid"
 import type { HybridRetrievalResult } from "@/lib/rag/retriever"
 import { groundingThreshold } from "./grounding"
+import { multiqueryEnabled, translateQueryToEnglish } from "./query-rewrite"
 
 export interface RetrieveForGroupsOptions {
   /** The assistant's authorised knowledge-base group ids. Undefined means
@@ -63,6 +64,13 @@ function logRequest(
   console.log(`[kb-route] ${parts.join(" ")}`)
 }
 
+/** One line per multi-query attempt: whether both languages were searched
+ *  and, when not, why. The reason is a category, never the question — that
+ *  is user content. */
+function logMultiquery(ms: number, used: "both" | "original", reason: string): void {
+  console.log(`[kb-route] multiquery: ms=${ms} used=${used} reason=${reason}`)
+}
+
 /**
  * Hybrid retrieval for a set of knowledge-base groups.
  *
@@ -97,10 +105,36 @@ export async function retrieveForGroups(
 
   const started = Date.now()
   try {
-    const remote = await remoteHybridRetrieve(query, {
+    // Multi-query for English-language KBs (route table "queryLanguage":
+    // "en", flag AGENT_API_MULTIQUERY): translate the question with one
+    // short base-model call, then search BOTH languages and merge by chunk
+    // id with the max rerankScore. Cross-lingual questions ("apa itu
+    // suhu?" against an English textbook) cannot embed-match otherwise.
+    // Every failure — flag off, route without a language, a translation
+    // that failed, timed out or came back empty, a translated arm that
+    // errored — degrades to the original-only search, byte for byte.
+    const remoteOptions = {
       remoteKbIds: route.remoteKbIds,
       ...(options.maxResults !== undefined ? { maxChunks: options.maxResults } : {}),
-    })
+    }
+    let remote: Awaited<ReturnType<typeof remoteHybridRetrieve>> & { bothSearched?: boolean }
+    if (route.queryLanguage === "en" && multiqueryEnabled()) {
+      const translated = await translateQueryToEnglish(query)
+      if (translated.text) {
+        const dual = await remoteHybridRetrieveMultiQuery(query, translated.text, remoteOptions)
+        remote = dual
+        logMultiquery(
+          Date.now() - started,
+          dual.bothSearched ? "both" : "original",
+          dual.bothSearched ? "ok" : "english-search-failed",
+        )
+      } else {
+        remote = await remoteHybridRetrieve(query, remoteOptions)
+        logMultiquery(Date.now() - started, "original", `translation-${translated.reason}`)
+      }
+    } else {
+      remote = await remoteHybridRetrieve(query, remoteOptions)
+    }
     logRequest("remote", route.remoteKbIds, Date.now() - started, remote.results.length, remote.degrades)
     return {
       result: remote,

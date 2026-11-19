@@ -63,6 +63,16 @@ export interface RemoteKbRoute {
   /** Explicitly true to route. Absent or false stays on the old engine —
    *  a KB must never be switched by an omission. */
   enabled: boolean
+  /**
+   * The language this KB's books are written in, when the route table says
+   * so ("en" for the Bahasa Inggris textbook). When set, and
+   * AGENT_API_MULTIQUERY is on, retrieval also searches an English
+   * translation of the question — a cross-lingual question ("apa itu
+   * suhu?") cannot embed-match an English book otherwise. Optional, and
+   * only "en" is meaningful today: any other value is ignored (the route
+   * stays valid, multiquery inert) like a bad threshold, not a bad file.
+   */
+  queryLanguage?: "en"
 }
 
 /** The parsed routes file. `version` must be exactly 1. */
@@ -101,7 +111,13 @@ function parseRouteTable(raw: string): RouteTable | null {
     if (typeof entry !== "object" || entry === null) return null
     const route = entry as Record<string, unknown>
     if (typeof route.remoteKbId !== "string" || route.remoteKbId.trim() === "") return null
-    routes[groupId] = { remoteKbId: route.remoteKbId, enabled: route.enabled === true }
+    routes[groupId] = {
+      remoteKbId: route.remoteKbId,
+      enabled: route.enabled === true,
+      // Only "en" is implemented; anything else is ignored (see
+      // RemoteKbRoute.queryLanguage) rather than invalidating the table.
+      ...(route.queryLanguage === "en" ? { queryLanguage: "en" as const } : {}),
+    }
   }
 
   // Same bounds groundingThreshold() enforces; a bad value is ignored (the
@@ -229,6 +245,13 @@ export interface RemoteRoute {
   groundedMinScore?: number
   /** The route table's threshold on the reranker's scale, when it sets one. */
   groundedMinRerank?: number
+  /**
+   * Set when any of the request's routes declares its KB's language ("en").
+   * Both the original and the translated query are searched then, so a
+   * mixed request (an English KB plus an Indonesian one) still reaches every
+   * KB in its own language — the flag widens coverage, it never narrows it.
+   */
+  queryLanguage?: "en"
 }
 
 /**
@@ -254,14 +277,17 @@ export function resolveRemoteRoute(
   const table = routeTableInForce(env)
 
   const remoteKbIds: string[] = []
+  let queryLanguage: "en" | undefined
   for (const groupId of groupIds) {
     const route = table.routes[groupId]
     if (!route || route.enabled !== true) return null
     if (!remoteKbIds.includes(route.remoteKbId)) remoteKbIds.push(route.remoteKbId)
+    if (route.queryLanguage) queryLanguage = route.queryLanguage
   }
 
   return {
     remoteKbIds,
+    ...(queryLanguage !== undefined ? { queryLanguage } : {}),
     ...(table.groundedMinScore !== undefined ? { groundedMinScore: table.groundedMinScore } : {}),
     ...(table.groundedMinRerank !== undefined ? { groundedMinRerank: table.groundedMinRerank } : {}),
   }

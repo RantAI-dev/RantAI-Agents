@@ -237,6 +237,179 @@ export async function remoteHybridRetrieve(
   return toHybridResult(response ?? {})
 }
 
+// ── multi-query: the original question plus its English translation ─────────
+//
+// For a KB whose books are English ("queryLanguage": "en" in the route
+// table), one /v1/search per language, in parallel, merged into one answer.
+
+/**
+ * The dedupe key rantai-kb's own sources list uses, as far as the verified
+ * 0.6.0 corpus shows: figures distinct by asset, text chunks collapsed by
+ * title+section — the same semantics as the old engine's sourceDedupeKey
+ * (retriever.ts). Replicated here rather than imported: lib/kb-client must
+ * not reach into features or rag internals, and if the server's rule
+ * changes, this is the one place to fix.
+ */
+function remoteSourceKey(c: { assetKey?: string | null; documentTitle?: string | null; section?: string | null }): string {
+  const title = c.documentTitle || "Document"
+  return c.assetKey ? `asset:${c.assetKey}` : `${title}-${c.section || ""}`
+}
+
+/** The merged answer of two searches: the better score wins per chunk. */
+function mergeSearchResponses(
+  original: KbSearchResponseDto,
+  english: KbSearchResponseDto,
+  options: RemoteHybridOptions,
+): KbSearchResponseDto {
+  // Both searches ran on the same engine; if either reranked, the merged
+  // list is judged on the reranker's scale (a chunk the reranker did not
+  // see scores 0, exactly as a single response works).
+  const scale: "rerank" | "similarity" =
+    (original.chunks ?? []).some((c) => finite(c.retrieval?.rerankScore)) ||
+    (english.chunks ?? []).some((c) => finite(c.retrieval?.rerankScore))
+      ? "rerank"
+      : "similarity"
+
+  // Merge by chunk id, keeping the occurrence that scored higher — i.e. the
+  // max rerankScore, with that occurrence's own similarity/arms/fusedScore
+  // kept coherent around it. First insertion order breaks score ties.
+  const byId = new Map<string, KbChunkDto>()
+  for (const response of [original, english]) {
+    for (const chunk of response.chunks ?? []) {
+      if (!chunk?.id) continue
+      const existing = byId.get(chunk.id)
+      if (!existing || scoreOf(chunk, scale) > scoreOf(existing, scale)) byId.set(chunk.id, chunk)
+    }
+  }
+  const chunks = [...byId.values()]
+    .sort((a, b) => scoreOf(b, scale) - scoreOf(a, scale))
+    .slice(0, options.maxChunks ?? Math.max((original.chunks ?? []).length, (english.chunks ?? []).length))
+
+  // Sources and context are REBUILT from the merged chunks in merged order,
+  // with the server's own label format, so the [N] a chunk carries in the
+  // context is exactly the position of its source card — the 1:1 mapping
+  // every consumer of a hybrid result relies on (see the module comment in
+  // features/agent-api/source-selection.ts).
+  const sources: KbSourceDto[] = []
+  const numberByKey = new Map<string, number>()
+  for (const chunk of chunks) {
+    const key = remoteSourceKey(chunk)
+    if (!numberByKey.has(key)) {
+      numberByKey.set(key, sources.length + 1)
+      sources.push({
+        documentId: chunk.documentId ?? null,
+        documentTitle: chunk.documentTitle || "Document",
+        section: chunk.section ?? null,
+        page: chunk.page ?? null,
+        chunkType: chunk.chunkType ?? null,
+        assetKey: chunk.assetKey ?? null,
+      })
+    }
+  }
+  const context = chunks
+    .map((chunk) => {
+      const n = numberByKey.get(remoteSourceKey(chunk))
+      const title = chunk.documentTitle || "Document"
+      const label = `[${n}] ${title}${chunk.section ? ` — ${chunk.section}` : ""}`
+      // The verified 0.6.0 format: label, blank line, content, entries
+      // joined by the --- divider. The single-search path passes the
+      // server's context through verbatim; this rebuild keeps the merged
+      // answer byte-compatible in style with what the server would have
+      // assembled for the same chunks.
+      return `${label}\n\n${chunk.content}`
+    })
+    .join("\n\n---\n\n")
+
+  // Stats: the two searches ran in parallel, so elapsed times are the max
+  // and the result counts are the sum of what each search produced.
+  const a = original.stats ?? {}
+  const b = english.stats ?? {}
+  const max = (x?: number | null, y?: number | null): number => Math.max(x ?? 0, y ?? 0)
+  const sum = (x?: number | null, y?: number | null): number => (x ?? 0) + (y ?? 0)
+
+  const degrades = [...new Set([...(original.degrades ?? []), ...(english.degrades ?? [])])]
+
+  return {
+    context,
+    chunks,
+    sources,
+    ...(degrades.length > 0 ? { degrades } : {}),
+    stats: {
+      totalTimeMs: max(a.totalTimeMs, b.totalTimeMs),
+      embeddingTimeMs: max(a.embeddingTimeMs, b.embeddingTimeMs),
+      vectorSearchTimeMs: max(a.vectorSearchTimeMs, b.vectorSearchTimeMs),
+      entitySearchTimeMs: max(a.entitySearchTimeMs, b.entitySearchTimeMs),
+      graphSearchTimeMs: max(a.graphSearchTimeMs, b.graphSearchTimeMs),
+      fusionTimeMs: max(a.fusionTimeMs, b.fusionTimeMs),
+      vectorResults: sum(a.vectorResults, b.vectorResults),
+      entityResults: sum(a.entityResults, b.entityResults),
+      graphResults: sum(a.graphResults, b.graphResults),
+      totalResults: sum(a.totalResults, b.totalResults),
+    },
+  }
+}
+
+/** The dual search's answer, plus whether both arms actually ran. */
+export interface RemoteHybridMultiQueryResult extends RemoteHybridResult {
+  /**
+   * True when the translated query's search succeeded and the answer is the
+   * MERGE of both. False when that arm failed on the way and the answer is
+   * the original query's result alone — today's single-search behaviour.
+   */
+  bothSearched: boolean
+}
+
+/**
+ * Two /v1/search calls in parallel — the original question and its English
+ * translation (query-rewrite.ts's translateQueryToEnglish produced it) —
+ * merged by chunk id with the max rerankScore kept, re-sorted and cut to
+ * the requested count, in the same shape the single search returns.
+ *
+ * Failure policy: the ORIGINAL query's answer is the floor. If the
+ * translated arm fails, the original result answers alone
+ * (bothSearched: false); if the original arm fails, the remote path itself
+ * failed and the error propagates — the caller falls back to the old
+ * engine exactly as it does today.
+ */
+export async function remoteHybridRetrieveMultiQuery(
+  query: string,
+  translatedQuery: string,
+  options: RemoteHybridOptions,
+): Promise<RemoteHybridMultiQueryResult> {
+  const cfg = remoteKbConfig()
+  if (!cfg) throw new Error("KB remote routing is not configured (KB_REMOTE_URL / KB_REMOTE_API_KEY)")
+
+  const body = (q: string): Record<string, unknown> => {
+    const b: Record<string, unknown> = { query: q, knowledgeBaseIds: options.remoteKbIds }
+    if (options.maxChunks !== undefined) b.maxChunks = options.maxChunks
+    return b
+  }
+
+  const [original, english] = await Promise.allSettled([
+    remoteRequest<KbSearchResponseDto>("/v1/search", {
+      method: "POST",
+      body: JSON.stringify(body(query)),
+      timeoutMs: cfg.timeoutMs,
+    }),
+    remoteRequest<KbSearchResponseDto>("/v1/search", {
+      method: "POST",
+      body: JSON.stringify(body(translatedQuery)),
+      timeoutMs: cfg.timeoutMs,
+    }),
+  ])
+
+  if (original.status === "rejected") {
+    throw original.reason instanceof Error ? original.reason : new Error(String(original.reason))
+  }
+  if (english.status === "rejected") {
+    return { ...toHybridResult(original.value ?? {}), bothSearched: false }
+  }
+  return {
+    ...toHybridResult(mergeSearchResponses(original.value ?? {}, english.value ?? {}, options)),
+    bothSearched: true,
+  }
+}
+
 /**
  * One figure crop's bytes from rantai-kb: `GET /v1/documents/{id}/assets?
  * key=<assetKey>`. The server enforces that the key lives under the

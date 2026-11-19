@@ -157,3 +157,69 @@ export async function rewriteQueryForRetrieval(
     return { query: original, used: "original", ran: true }
   }
 }
+
+// ── multi-query translation for English-language KBs ─────────────────────────
+//
+// A question in Indonesian cannot embed-match an English textbook (the
+// Bahasa Inggris mapel): the retrieval arm needs the question in the BOOK's
+// language. When the route table marks a KB "queryLanguage": "en" and
+// AGENT_API_MULTIQUERY is on, the chat path translates the question with
+// one short call — same shape as the rewrite above: no retries, a hard
+// timeout, a tiny output cap — and searches BOTH the original and the
+// translation. Everything here is best-effort: a failure hands back null and
+// the caller searches the original alone.
+
+/** Only the exact value turns the feature on; unset (the default) or any
+ *  other value leaves retrieval exactly as today. */
+export function multiqueryEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return (env.AGENT_API_MULTIQUERY || "").trim().toLowerCase() === "on"
+}
+
+/** Hard per-call timeout, AGENT_API_MULTIQUERY_TIMEOUT_MS (default 4 s). */
+export function multiqueryTimeoutMs(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.AGENT_API_MULTIQUERY_TIMEOUT_MS)
+  return Number.isFinite(n) && n > 0 ? n : 4000
+}
+
+/** Output cap — a translated question is short; ~48 tokens is generous. */
+const MULTIQUERY_MAX_OUTPUT_TOKENS = 48
+
+/** What a translation attempt came back with: the English question, or null
+ *  with the reason it is unusable (for the log line — never the text). */
+export interface TranslatedQuery {
+  text: string | null
+  ms: number
+  reason: string
+}
+
+/**
+ * The question in English, or null when the model call failed, timed out,
+ * or answered with something that is not a short question. Never throws.
+ */
+export async function translateQueryToEnglish(question: string): Promise<TranslatedQuery> {
+  const started = Date.now()
+  try {
+    const { text } = await generateText({
+      model: getChatProvider()(resolveModelId("base")),
+      prompt:
+        "Translate the question to English. Output only the question: one line, " +
+        "no quotes, no labels, no explanation.\n\n" +
+        `Question: ${question}\n\nEnglish question:`,
+      // One short call: no SDK retries, a hard timeout, a tiny output cap.
+      maxRetries: 0,
+      maxOutputTokens: MULTIQUERY_MAX_OUTPUT_TOKENS,
+      abortSignal: AbortSignal.timeout(multiqueryTimeoutMs()),
+    })
+    const cleaned = cleanReply(typeof text === "string" ? text : "")
+    const ms = Date.now() - started
+    if (!cleaned) return { text: null, ms, reason: "empty" }
+    if (cleaned.length > MAX_REPLY_CHARS) return { text: null, ms, reason: "overlong" }
+    return { text: cleaned, ms, reason: "ok" }
+  } catch (err) {
+    const ms = Date.now() - started
+    const name = (err as Error)?.name ?? ""
+    const message = (err as Error)?.message ?? String(err)
+    const reason = /abort/i.test(name) || /abort/i.test(message.slice(0, 80)) ? "timeout" : `error:${message.slice(0, 80)}`
+    return { text: null, ms, reason }
+  }
+}
