@@ -34,6 +34,7 @@ import { prisma } from "@/lib/prisma"
 import { downloadFile } from "@/lib/s3"
 import { remoteKbConfig } from "@/lib/kb-client/routing"
 import { remoteAssetDownload } from "@/lib/kb-client/remote-hybrid"
+import { renderPdfPage } from "./page-render"
 import type { ScoredSource } from "./source-selection"
 
 /** Token payload — kept terse (single letters) because it is a URL. */
@@ -307,7 +308,14 @@ export function sniffContentType(bytes: Buffer): string | null {
  *  pages[].number is 0-based, like every `page` in this app (see
  *  remote-hybrid.ts), so it is compared to the token's p directly. */
 interface KbStructureDto {
+  /** The app document id this rantai-kb document was ingested for. */
+  externalRef?: string | null
   pages?: Array<{ number?: number | null; imageAssetKey?: string | null } | null> | null
+}
+
+interface RemoteStructure {
+  externalRef: string | null
+  pages: Array<{ number: number; imageAssetKey: string | null }>
 }
 
 /** In-memory structure cache, per document, ~10 minutes. A page link is
@@ -315,10 +323,7 @@ interface KbStructureDto {
  *  round trip the bytes do not need; entries are few (only documents a chat
  *  actually cited), so plain TTL expiry is enough — no eviction queue. */
 const STRUCTURE_TTL_MS = 10 * 60 * 1000
-const structureCache = new Map<
-  string,
-  { expiresAt: number; pages: Array<{ number: number; imageAssetKey: string | null }> }
->()
+const structureCache = new Map<string, { expiresAt: number; structure: RemoteStructure }>()
 
 /** Tests reset this between cases so a cached structure cannot leak across
  *  an env/fetch change. */
@@ -326,11 +331,9 @@ export function __resetSourcePageCachesForTests(): void {
   structureCache.clear()
 }
 
-async function remoteStructure(documentId: string, env: NodeJS.ProcessEnv): Promise<
-  Array<{ number: number; imageAssetKey: string | null }>
-> {
+async function remoteStructure(documentId: string, env: NodeJS.ProcessEnv): Promise<RemoteStructure> {
   const cached = structureCache.get(documentId)
-  if (cached && cached.expiresAt > Date.now()) return cached.pages
+  if (cached && cached.expiresAt > Date.now()) return cached.structure
 
   const cfg = remoteKbConfig(env)
   if (!cfg) throw new Error("KB remote routing is not configured (KB_REMOTE_URL / KB_REMOTE_API_KEY)")
@@ -353,8 +356,9 @@ async function remoteStructure(documentId: string, env: NodeJS.ProcessEnv): Prom
       number: typeof p?.number === "number" ? p.number : -1,
       imageAssetKey: p?.imageAssetKey ?? null,
     }))
-    structureCache.set(documentId, { expiresAt: Date.now() + STRUCTURE_TTL_MS, pages })
-    return pages
+    const structure: RemoteStructure = { externalRef: dto.externalRef ?? null, pages }
+    structureCache.set(documentId, { expiresAt: Date.now() + STRUCTURE_TTL_MS, structure })
+    return structure
   } finally {
     clearTimeout(timer)
   }
@@ -381,7 +385,10 @@ async function remoteStructure(documentId: string, env: NodeJS.ProcessEnv): Prom
 export async function resolveSourcePage(
   token: string | null,
   env: NodeJS.ProcessEnv = process.env,
-  deps: { downloadFile?: (key: string) => Promise<Buffer> } = {},
+  deps: {
+    downloadFile?: (key: string) => Promise<Buffer>
+    renderPage?: (pdfPath: string, page: number, outPrefix: string) => Promise<void>
+  } = {},
 ): Promise<Response> {
   const secret = env.AGENT_API_LINK_SECRET
   if (!secret) return jsonError(404, "Not found", "not_found_error")
@@ -393,11 +400,29 @@ export async function resolveSourcePage(
 
   try {
     if (payload.o === "remote") {
-      const pages = await remoteStructure(payload.d, env)
+      const { externalRef, pages } = await remoteStructure(payload.d, env)
       const assetKey = pages.find((p) => p.number === payload.p)?.imageAssetKey
-      // Ingest before page images were recorded answers null for
-      // imageAssetKey — "never a guess", per the rantai-kb spec.
-      if (!assetKey) return jsonError(404, "Page image not available", "not_found_error")
+      if (!assetKey) {
+        // A book ingested from its text layer has no page images in rantai-kb
+        // ("never a guess"). Render the page from the app's own original — the
+        // document rantai-kb names as its externalRef — but only within the
+        // organisation the token was minted for.
+        if (!externalRef) return jsonError(404, "Page image not available", "not_found_error")
+        const doc = await prisma.document.findUnique({
+          where: { id: externalRef },
+          select: { s3Key: true, fileType: true, mimeType: true, organizationId: true },
+        })
+        const isPdf = doc?.fileType === "pdf" || doc?.mimeType === "application/pdf"
+        if (!doc?.s3Key || !isPdf || (doc.organizationId ?? null) !== (payload.g ?? null)) {
+          return jsonError(404, "Page image not available", "not_found_error")
+        }
+        const jpeg = await renderPdfPage(doc.s3Key, payload.p, env, {
+          downloadFile: deps.downloadFile ?? downloadFile,
+          ...(deps.renderPage ? { renderPage: deps.renderPage } : {}),
+        })
+        if (!jpeg) return jsonError(404, "Page image not available", "not_found_error")
+        return new Response(new Uint8Array(jpeg), { headers: { ...LINK_CACHE_HEADERS, "Content-Type": "image/jpeg" } })
+      }
       const bytes = await remoteAssetDownload(payload.d, assetKey)
       return new Response(new Uint8Array(bytes), {
         headers: { ...LINK_CACHE_HEADERS, "Content-Type": sniffContentType(bytes) ?? "application/octet-stream" },

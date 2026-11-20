@@ -765,6 +765,66 @@ describe("GET /api/v1/sources/page", () => {
     ])
   })
 
+  describe("remote page without a page image (text-layer book)", () => {
+    const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+    const structure = (externalRef: string | null) =>
+      installFetch(async (input) => {
+        const url = String(input)
+        if (url.includes("/structure")) {
+          return new Response(JSON.stringify({ externalRef, pages: [{ number: 2, imageAssetKey: null }] }), { status: 200 })
+        }
+        throw new Error(`unexpected fetch: ${url}`)
+      })
+    const deps = (rendered: Array<[string, number]>) => ({
+      downloadFile: async () => Buffer.from("%PDF-1.4 buku"),
+      renderPage: async (pdfPath: string, page: number, outPrefix: string) => {
+        rendered.push([pdfPath, page])
+        await import("node:fs/promises").then((fs) => fs.writeFile(`${outPrefix}.jpg`, JPEG))
+      },
+    })
+    let dir = ""
+    beforeEach(async () => {
+      const fs = await import("node:fs/promises")
+      const os = await import("node:os")
+      dir = await fs.mkdtemp(`${os.tmpdir()}/pagecache-`)
+      process.env.AGENT_API_PAGE_CACHE_DIR = dir
+    })
+    afterEach(async () => {
+      delete process.env.AGENT_API_PAGE_CACHE_DIR
+      await (await import("node:fs/promises")).rm(dir, { recursive: true, force: true })
+    })
+
+    it("renders the page from the app's own original (positive control)", async () => {
+      structure("app-doc-1")
+      documentFindUnique.mockResolvedValue({ s3Key: "documents/org-1/app-doc-1/buku.pdf", fileType: "pdf", mimeType: "application/pdf", organizationId: "org-1" })
+      const rendered: Array<[string, number]> = []
+      const token = mintPageToken({ o: "remote", d: "rdoc-1", p: 2, g: "org-1", e: NOW + 3600 }, "route-secret")
+      const res = await resolveSourcePage(token, process.env, deps(rendered))
+      expect(res.status).toBe(200)
+      expect(res.headers.get("content-type")).toBe("image/jpeg")
+      expect(Buffer.from(await res.arrayBuffer()).equals(JPEG)).toBe(true)
+      expect(rendered.map(([, p]) => p)).toEqual([2])
+      expect(documentFindUnique.mock.calls[0][0].where).toEqual({ id: "app-doc-1" })
+    })
+
+    it("never renders a document of another organisation than the token's", async () => {
+      structure("app-doc-1")
+      documentFindUnique.mockResolvedValue({ s3Key: "documents/org-2/app-doc-1/buku.pdf", fileType: "pdf", mimeType: "application/pdf", organizationId: "org-2" })
+      const rendered: Array<[string, number]> = []
+      const token = mintPageToken({ o: "remote", d: "rdoc-1", p: 2, g: "org-1", e: NOW + 3600 }, "route-secret")
+      const res = await resolveSourcePage(token, process.env, deps(rendered))
+      expect(res.status).toBe(404)
+      expect(rendered).toEqual([])
+    })
+
+    it("answers 404 when rantai-kb names no app document", async () => {
+      structure(null)
+      const token = mintPageToken({ o: "remote", d: "rdoc-1", p: 2, g: "org-1", e: NOW + 3600 }, "route-secret")
+      const res = await resolveSourcePage(token, process.env, deps([]))
+      expect(res.status).toBe(404)
+    })
+  })
+
   it("serves a local document's original PDF as application/pdf", async () => {
     documentFindUnique.mockResolvedValue({
       s3Key: "documents/org-1/doc-1/buku-ipa.pdf",
