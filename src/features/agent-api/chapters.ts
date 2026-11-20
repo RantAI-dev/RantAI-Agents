@@ -5,8 +5,11 @@
  *
  * The subject resolves exactly the way a chat or practice request's `mapel`
  * does (`listMapelForAssistant` + `resolveMapel`), and the chapter titles
- * come from three per-document sources, in order of preference:
+ * come from a precomputed file first, then three per-document sources:
  *
+ *   0. the offline scanner's JSON file (KB_CHAPTERS_FILE, see
+ *      kb-client/book-chapters.ts) when it covers the document — this skips
+ *      every other source for that book, including the S3 sidecar;
  *   1. the PDF outline (bookmarks) of the stored original (`Document.s3Key`,
  *      read with the unpdf already in the ingest graph — pdf-outline.ts);
  *   2. for a group the route table switched to rantai-kb, whatever the KB
@@ -28,13 +31,16 @@
  * `<docId>:<updatedAt>` (a re-ingest changes `updatedAt` and rebuilds) and
  * an S3 sidecar `…/<docId>/assets/chapters.json` beside the original, so
  * after the first call the route is a map lookup or one S3 GET — well under
- * a second. No new database table.
+ * a second. No new database table. A book covered by the precomputed file
+ * needs none of that machinery: its chapters come straight from the loaded
+ * JSON.
  */
 import { prisma } from "@/lib/prisma"
 import { aliveDocumentWhere } from "@/features/knowledge/documents/where-alive"
 import { expandGroupIds } from "@/features/knowledge/groups/tree"
 import { listMapelForAssistant, resolveMapel, type AvailableMapel } from "./mapel"
 import { resolveRemoteRoute, type RemoteRoute } from "@/lib/kb-client/routing"
+import { bookChaptersInForce } from "@/lib/kb-client/book-chapters"
 import { readPdfOutline } from "./pdf-outline"
 import { listDocumentChunkTexts } from "./chunk-texts"
 import { remoteDocumentTexts } from "@/lib/kb-client/remote-structure"
@@ -52,6 +58,10 @@ export interface Chapter {
   /** 0-based page of the stored original, the same base as every other
    *  `page` in this API. Null when the source could not place it. */
   page: number | null
+  /** Topics under this chapter. Only the precomputed source supplies them;
+   *  optional so the outline/KB/chunk sources and existing clients keep the
+   *  same wire shape. */
+  topics?: Array<{ title: string; page: number | null }>
 }
 
 export interface ChaptersBody {
@@ -412,12 +422,26 @@ function writeSidecar(doc: DocumentRow, chapters: Chapter[]): void {
 }
 
 /**
- * One document's chapters through the cache: LRU hit, else sidecar hit,
- * else built source by source (each failure falls to the next, one warn
- * line each — a broken source must not break the route), then cached in
- * both layers.
+ * One document's chapters: the precomputed file when it covers the book,
+ * otherwise the LRU/sidecar cache and the sources built from source by
+ * source (each failure falls to the next, one warn line each — a broken
+ * source must not break the route), cached in both layers.
  */
 async function chaptersForDocument(doc: DocumentRow, route: RemoteRoute | null): Promise<Chapter[]> {
+  // Source 0. Checked before the LRU as well: a book covered by the file must
+  // never touch S3 (sidecar), the PDF outline, the KB or the chunk store.
+  const precomputed = bookChaptersInForce().get(doc.id)
+  if (precomputed) {
+    return precomputed.map((c) => ({
+      title: c.title,
+      number: c.number,
+      page: c.page,
+      documentId: doc.id,
+      documentTitle: doc.title,
+      ...(c.topics ? { topics: c.topics.map((t) => ({ title: t.title, page: t.page })) } : {}),
+    }))
+  }
+
   const cache = globalForChapters.__v1ChaptersCache!
   const key = cacheKey(doc)
   const hit = cache.get(key)
