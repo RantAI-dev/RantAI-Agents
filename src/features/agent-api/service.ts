@@ -10,6 +10,7 @@ import { groundingOf, groundingThreshold, type Grounding } from "./grounding"
 import { anchorEnabled, anchoredQuery } from "./anchor-query"
 import { rewriteQueryForRetrieval } from "./query-rewrite"
 import { assistantScopeGroups, listMapelForAssistant, resolveMapel } from "./mapel"
+import { autoMapelEnabled, decideMapel, mapelOfDocuments } from "./auto-mapel"
 import {
   smartRetrieve,
   formatContextForPrompt,
@@ -570,12 +571,52 @@ export async function runV1ChatCompletion(
       // enableEntitySearch is left to its default so KB_ENTITY_SEARCH_ENABLED
       // is honoured: passing `true` here overrode a deployment that had
       // switched the entity arm off because its corpus has no entity graph.
-      const { result: hybridResult, groundedMinScore } = await retrieveForGroups(userQuery, {
+      let { result: hybridResult, groundedMinScore } = await retrieveForGroups(userQuery, {
         groupIds,
         organizationId: assistant.organizationId ?? undefined,
       })
 
-      grounding = groundingOf(hybridResult.results.map((r) => r.vectorScore), groundedMinScore)
+      // No subject named: when the grade-wide results clearly belong to one
+      // subject, search again inside that subject alone so the excerpts and
+      // sources are one book's (auto-mapel.ts). Evidence only, no model call.
+      let autoMapel: string | undefined
+      if (!input.mapel && !input.knowledge_base_ids?.length && autoMapelEnabled() && hybridResult.results.length > 0) {
+        try {
+          const available = await listMapelForAssistant(assistant)
+          if (available.length > 1) {
+            const decision = decideMapel(
+              hybridResult.results.map((r) => ({ docId: r.externalRef ?? r.documentId, score: r.vectorScore })),
+              await mapelOfDocuments(available),
+              groundedMinScore,
+            )
+            const lead = decision.evidence[0]
+            console.log(
+              `[V1 API] auto-mapel: ${decision.pick ? `pick=${decision.pick.mapel}` : `keep=${decision.reason}`}` +
+                (lead ? ` lead=${lead.mapel}:${lead.best.toFixed(3)}` : "") +
+                ` subjects=${decision.evidence.length}`,
+            )
+            if (decision.pick) {
+              const narrowed = await retrieveForGroups(userQuery, {
+                groupIds: [decision.pick.knowledgeBaseId],
+                organizationId: assistant.organizationId ?? undefined,
+              })
+              if (narrowed.result.results.length > 0) {
+                hybridResult = narrowed.result
+                groundedMinScore = narrowed.groundedMinScore
+                autoMapel = decision.pick.mapel
+              }
+            }
+          }
+        } catch (err) {
+          // Detection is an improvement, never a failure: keep the grade-wide answer.
+          console.warn(`[V1 API] auto-mapel skipped: ${err instanceof Error ? err.message.slice(0, 120) : err}`)
+        }
+      }
+
+      grounding = {
+        ...groundingOf(hybridResult.results.map((r) => r.vectorScore), groundedMinScore),
+        ...(autoMapel ? { mapel: autoMapel } : {}),
+      }
       if (hybridResult.context) {
         const applied = applyGroundingGate({
           systemPrompt,

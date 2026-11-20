@@ -119,6 +119,8 @@ export interface HybridSearchResult {
   matchedIdentifiers?: string[];
   /** Optional context prefix from ingest-time contextual retrieval. */
   contextualPrefix?: string | null;
+  /** rantai-kb only: the app document id the remote document was ingested for. */
+  externalRef?: string | null;
   /** Related entities found */
   relatedEntities: Entity[];
   /** True when this chunk was pulled in by neighbor-window expansion (context,

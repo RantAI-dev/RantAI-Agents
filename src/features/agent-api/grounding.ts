@@ -14,6 +14,9 @@ export interface Grounding {
   grounded: boolean
   /** Best cosine similarity among the retrieved chunks, 0–1, three decimals. */
   retrieval_score: number
+  /** The subject retrieval was narrowed to when the request named none
+   *  (auto-mapel.ts); absent otherwise. */
+  mapel?: string
 }
 
 export function groundingThreshold(env: Record<string, string | undefined> = process.env): number {

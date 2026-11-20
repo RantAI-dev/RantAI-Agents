@@ -34,6 +34,7 @@
  */
 import type { HybridRetrievalResult } from "@/lib/rag/retriever"
 import type { HybridSearchResult, HybridSearchStats } from "@/lib/rag/hybrid-search"
+import { pageFilterInForce } from "./page-filter"
 import { remoteKbConfig } from "./routing"
 
 export interface RemoteHybridOptions {
@@ -58,6 +59,8 @@ interface KbChunkDto {
   content: string
   documentId: string
   documentTitle: string
+  /** The app document id this rantai-kb document was ingested for. */
+  externalRef?: string | null
   categories?: string[] | null
   section?: string | null
   page?: number | null
@@ -134,6 +137,7 @@ function toHybridResult(response: KbSearchResponseDto): RemoteHybridResult {
       combinedScore: chunk.retrieval?.fusedScore ?? scoreOf(chunk, scale),
       rank: i + 1,
       contextualPrefix: chunk.contextualPrefix ?? null,
+      externalRef: chunk.externalRef ?? null,
       relatedEntities: [],
       isNeighbor: arms.includes("neighbour"),
     }
@@ -234,7 +238,7 @@ export async function remoteHybridRetrieve(
     body: JSON.stringify(body),
     timeoutMs: cfg.timeoutMs,
   })
-  return toHybridResult(response ?? {})
+  return toHybridResult(applyPageFilter(response ?? {}))
 }
 
 // ── multi-query: the original question plus its English translation ─────────
@@ -253,6 +257,62 @@ export async function remoteHybridRetrieve(
 function remoteSourceKey(c: { assetKey?: string | null; documentTitle?: string | null; section?: string | null }): string {
   const title = c.documentTitle || "Document"
   return c.assetKey ? `asset:${c.assetKey}` : `${title}-${c.section || ""}`
+}
+
+/**
+ * Sources and context rebuilt from a chunk list, in list order, with the
+ * server's own label format, so the [N] a chunk carries in the context is
+ * exactly the position of its source card — the 1:1 mapping every consumer
+ * of a hybrid result relies on (see the module comment in
+ * features/agent-api/source-selection.ts). Used whenever this module changes
+ * the server's chunk list: the multi-query merge and the page filter.
+ */
+function assembleFromChunks(chunks: KbChunkDto[]): { context: string; sources: KbSourceDto[] } {
+  const sources: KbSourceDto[] = []
+  const numberByKey = new Map<string, number>()
+  for (const chunk of chunks) {
+    const key = remoteSourceKey(chunk)
+    if (!numberByKey.has(key)) {
+      numberByKey.set(key, sources.length + 1)
+      sources.push({
+        documentId: chunk.documentId ?? null,
+        documentTitle: chunk.documentTitle || "Document",
+        section: chunk.section ?? null,
+        page: chunk.page ?? null,
+        chunkType: chunk.chunkType ?? null,
+        assetKey: chunk.assetKey ?? null,
+      })
+    }
+  }
+  const context = chunks
+    .map((chunk) => {
+      const n = numberByKey.get(remoteSourceKey(chunk))
+      const title = chunk.documentTitle || "Document"
+      const label = `[${n}] ${title}${chunk.section ? ` — ${chunk.section}` : ""}`
+      // The verified 0.6.0 format: label, blank line, content, entries
+      // joined by the --- divider. The single-search path passes the
+      // server's context through verbatim; this rebuild keeps the merged
+      // answer byte-compatible in style with what the server would have
+      // assembled for the same chunks.
+      return `${label}\n\n${chunk.content}`
+    })
+    .join("\n\n---\n\n")
+  return { context, sources }
+}
+
+/**
+ * The response with front/back-matter chunks removed (page-filter.ts). An
+ * untouched response is returned as is — the server's context passes
+ * through verbatim whenever nothing was dropped or no filter is configured.
+ */
+function applyPageFilter(response: KbSearchResponseDto): KbSearchResponseDto {
+  const filter = pageFilterInForce()
+  if (filter.size === 0) return response
+  const chunks = response.chunks ?? []
+  const kept = chunks.filter((c) => !filter.excludes(c.externalRef, c.page))
+  if (kept.length === chunks.length) return response
+  console.log(`[kb-route] page-filter: dropped=${chunks.length - kept.length} kept=${kept.length}`)
+  return { ...response, chunks: kept, ...assembleFromChunks(kept) }
 }
 
 /** The merged answer of two searches: the better score wins per chunk. */
@@ -285,40 +345,9 @@ function mergeSearchResponses(
     .sort((a, b) => scoreOf(b, scale) - scoreOf(a, scale))
     .slice(0, options.maxChunks ?? Math.max((original.chunks ?? []).length, (english.chunks ?? []).length))
 
-  // Sources and context are REBUILT from the merged chunks in merged order,
-  // with the server's own label format, so the [N] a chunk carries in the
-  // context is exactly the position of its source card — the 1:1 mapping
-  // every consumer of a hybrid result relies on (see the module comment in
-  // features/agent-api/source-selection.ts).
-  const sources: KbSourceDto[] = []
-  const numberByKey = new Map<string, number>()
-  for (const chunk of chunks) {
-    const key = remoteSourceKey(chunk)
-    if (!numberByKey.has(key)) {
-      numberByKey.set(key, sources.length + 1)
-      sources.push({
-        documentId: chunk.documentId ?? null,
-        documentTitle: chunk.documentTitle || "Document",
-        section: chunk.section ?? null,
-        page: chunk.page ?? null,
-        chunkType: chunk.chunkType ?? null,
-        assetKey: chunk.assetKey ?? null,
-      })
-    }
-  }
-  const context = chunks
-    .map((chunk) => {
-      const n = numberByKey.get(remoteSourceKey(chunk))
-      const title = chunk.documentTitle || "Document"
-      const label = `[${n}] ${title}${chunk.section ? ` — ${chunk.section}` : ""}`
-      // The verified 0.6.0 format: label, blank line, content, entries
-      // joined by the --- divider. The single-search path passes the
-      // server's context through verbatim; this rebuild keeps the merged
-      // answer byte-compatible in style with what the server would have
-      // assembled for the same chunks.
-      return `${label}\n\n${chunk.content}`
-    })
-    .join("\n\n---\n\n")
+  // Sources and context are REBUILT from the merged chunks in merged order
+  // (assembleFromChunks), so each chunk's [N] matches its source card.
+  const { context, sources } = assembleFromChunks(chunks)
 
   // Stats: the two searches ran in parallel, so elapsed times are the max
   // and the result counts are the sum of what each search produced.
@@ -402,10 +431,12 @@ export async function remoteHybridRetrieveMultiQuery(
     throw original.reason instanceof Error ? original.reason : new Error(String(original.reason))
   }
   if (english.status === "rejected") {
-    return { ...toHybridResult(original.value ?? {}), bothSearched: false }
+    return { ...toHybridResult(applyPageFilter(original.value ?? {})), bothSearched: false }
   }
   return {
-    ...toHybridResult(mergeSearchResponses(original.value ?? {}, english.value ?? {}, options)),
+    ...toHybridResult(
+      mergeSearchResponses(applyPageFilter(original.value ?? {}), applyPageFilter(english.value ?? {}), options),
+    ),
     bothSearched: true,
   }
 }

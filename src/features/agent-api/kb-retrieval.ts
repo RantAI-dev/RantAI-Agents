@@ -12,10 +12,11 @@
  * can calibrate against the remote engine's scores), else the deployment
  * default from grounding.ts, which is what both call sites used before.
  */
-import { resolveRemoteRoute } from "@/lib/kb-client/routing"
+import { remoteKbConfig, resolveRemoteRoute } from "@/lib/kb-client/routing"
 import { remoteHybridRetrieve, remoteHybridRetrieveMultiQuery } from "@/lib/kb-client/remote-hybrid"
 import type { HybridRetrievalResult } from "@/lib/rag/retriever"
 import { groundingThreshold } from "./grounding"
+import { expandToChildren } from "./subtree-route"
 import { multiqueryEnabled, translateQueryToEnglish } from "./query-rewrite"
 
 export interface RetrieveForGroupsOptions {
@@ -83,7 +84,22 @@ export async function retrieveForGroups(
   query: string,
   options: RetrieveForGroupsOptions = {},
 ): Promise<RoutedRetrieval> {
-  const route = resolveRemoteRoute(options.groupIds)
+  let route = resolveRemoteRoute(options.groupIds)
+  // A grade group with no route of its own is searched through its subject
+  // groups when they are all routed (subtree-route.ts): same scope, served
+  // by rantai-kb instead of the old engine. Any failure keeps today's path.
+  if (!route && options.groupIds && options.groupIds.length > 0 && remoteKbConfig() !== null) {
+    try {
+      const expanded = await expandToChildren(
+        options.groupIds,
+        options.organizationId,
+        (id) => resolveRemoteRoute([id]) !== null,
+      )
+      if (expanded) route = resolveRemoteRoute(expanded)
+    } catch (err) {
+      console.warn(`[kb-route] subtree expansion skipped: ${err instanceof Error ? err.message.slice(0, 120) : err}`)
+    }
+  }
 
   /** The old engine, called exactly as today (lazy import so this module
    *  stays cheap and tests can substitute the engine). */
