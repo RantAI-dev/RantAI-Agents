@@ -454,7 +454,7 @@ describe("GET /api/v1/mapel/chapters", () => {
     expect(keys).toContain("documents/org-ugm/doc-ipa-a/assets/chapters.json")
     const write = uploadFileMock.mock.calls.find((c) => (c[0] as string).endsWith("doc-ipa-a/assets/chapters.json"))
     const written = JSON.parse((write![1] as Buffer).toString("utf8"))
-    expect(written.v).toBe(1)
+    expect(written.v).toBe(2)
     expect(written.documentId).toBe("doc-ipa-a")
     expect(written.updatedAt).toBe(new Date("2026-11-01T08:00:00.000Z").toISOString())
     expect(written.chapters).toEqual([
@@ -494,10 +494,41 @@ describe("GET /api/v1/mapel/chapters", () => {
     expect(titles).not.toContain("Bab Lama")
   })
 
+  it("a sidecar written by an older algorithm version is ignored and rebuilt", async () => {
+    // Same document and updatedAt, but v1: written before the Daftar Isi fix,
+    // so its pages may point at the table of contents. It must not be served.
+    downloadFileMock.mockImplementation(async (key: string) => {
+      if (key.endsWith("assets/chapters.json")) {
+        return Buffer.from(
+          JSON.stringify({
+            v: 1,
+            documentId: "doc-ipa-a",
+            updatedAt: new Date("2026-11-01T08:00:00.000Z").toISOString(),
+            chapters: [{ title: "Dari Daftar Isi", number: 1, page: 3 }],
+          }),
+        )
+      }
+      return Buffer.from("pdf-a")
+    })
+    readPdfOutlineMock.mockImplementation(async (buffer: Buffer) =>
+      buffer.toString() === "pdf-a"
+        ? [
+            { title: "Bab I Suhu", page: 4 },
+            { title: "Bab II Kalor", page: 30 },
+          ]
+        : [],
+    )
+
+    const { body } = await getJson("IPA")
+    const titles = body.data.map((c: { title: string }) => c.title)
+    expect(titles).toContain("Suhu")
+    expect(titles).not.toContain("Dari Daftar Isi")
+  })
+
   it("a fresh sidecar answers without parsing that book's PDF", async () => {
     const sidecar = Buffer.from(
       JSON.stringify({
-        v: 1,
+        v: 2,
         documentId: "doc-ipa-a",
         updatedAt: new Date("2026-11-01T08:00:00.000Z").toISOString(),
         chapters: [{ title: "Suhu, Kalor, dan Pemuaian", number: 3, page: 41 }],

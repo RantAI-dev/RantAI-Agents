@@ -352,6 +352,11 @@ function sidecarKey(s3Key: string | null): string | null {
   return `${s3Key.slice(0, cut)}/assets/chapters.json`
 }
 
+/** Bump when the chapter-detection algorithm changes, so sidecars written by an older
+ *  algorithm are recomputed instead of served (v1 still pointed some chapters at the
+ *  Daftar Isi page). */
+const SIDECAR_VERSION = 2
+
 interface SidecarBody {
   v?: unknown
   documentId?: unknown
@@ -369,7 +374,7 @@ async function readSidecar(doc: DocumentRow): Promise<Chapter[] | null> {
   } catch {
     return null
   }
-  if (body.v !== 1 || body.documentId !== doc.id) return null
+  if (body.v !== SIDECAR_VERSION || body.documentId !== doc.id) return null
   const updated = new Date(doc.updatedAt).toISOString()
   if (body.updatedAt !== updated) return null
   if (!Array.isArray(body.chapters)) return null
@@ -396,7 +401,7 @@ function writeSidecar(doc: DocumentRow, chapters: Chapter[]): void {
   const key = sidecarKey(doc.s3Key)
   if (!key) return
   const body = JSON.stringify({
-    v: 1,
+    v: SIDECAR_VERSION,
     documentId: doc.id,
     updatedAt: new Date(doc.updatedAt).toISOString(),
     chapters: chapters.map(({ title, number, page }) => ({ title, number, page })),
