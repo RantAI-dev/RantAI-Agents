@@ -6,7 +6,7 @@ import path from "node:path"
 // Grade group "grade8" holds two subject groups. Each test sets the DB rows it needs.
 const db = vi.hoisted(() => ({
   groups: [] as Array<{ id: string; parentId: string | null; organizationId: string | null }>,
-  links: [] as Array<{ documentId: string; groupId: string }>,
+  links: [] as Array<{ documentId: string; groupId: string; status?: string }>,
 }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -15,7 +15,8 @@ vi.mock("@/lib/prisma", () => ({
         db.groups.filter((g) => g.parentId && where.parentId.in.includes(g.parentId) && g.organizationId === where.organizationId),
     },
     documentGroup: {
-      findMany: async ({ where }: { where: { groupId: { in: string[] } } }) => db.links.filter((l) => where.groupId.in.includes(l.groupId)),
+      findMany: async ({ where }: { where: { groupId: { in: string[] }; document?: { status?: string } } }) =>
+        db.links.filter((l) => where.groupId.in.includes(l.groupId) && (!where.document?.status || (l.status ?? "ready") === where.document.status)),
     },
   },
 }))
@@ -78,6 +79,13 @@ describe("grade group routed through its subject groups", () => {
     expect(searched).toEqual([])
     expect(engine).toHaveBeenCalledOnce()
     vi.doUnmock("@/lib/rag")
+  })
+
+  it("a child holding only failed ingests (an archive) does not block the switch", async () => {
+    db.groups.push({ id: "arsip", parentId: "grade8", organizationId: "org" })
+    db.links.push({ documentId: "d-guru", groupId: "arsip", status: "failed" })
+    await retrieveForGroups("q", { groupIds: ["grade8"], organizationId: "org" })
+    expect(searched).toEqual([["kb-ipa8", "kb-mat8"]])
   })
 
   it("a subject group that is not routed keeps the whole request on the old engine", async () => {

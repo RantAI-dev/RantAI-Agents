@@ -40,8 +40,11 @@ export async function expandToChildren(
     where: { parentId: { in: parents }, organizationId: organizationId ?? null },
     select: { id: true, parentId: true },
   })
+  // Only searchable books count: a child holding nothing but failed ingests
+  // (an archive of teacher books, say) adds nothing to the scope and must not
+  // keep the whole grade on the old engine.
   const links = await prisma.documentGroup.findMany({
-    where: { groupId: { in: [...parents, ...children.map((c) => c.id)] } },
+    where: { groupId: { in: [...parents, ...children.map((c) => c.id)] }, document: { status: "ready" } },
     select: { documentId: true, groupId: true },
   })
 
