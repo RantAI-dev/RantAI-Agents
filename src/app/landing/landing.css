@@ -90,7 +90,19 @@
 .ag .b-gh.danger:hover{color:var(--rej)}
 .ag kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:5px;font:500 11px var(--sans);background:rgb(255 255 255/.2);color:inherit;margin-left:2px}
 .ag .b-gh kbd{background:var(--card);color:var(--mut)}
-.ag .hero{padding-top:48px;text-align:center}
+.ag .hero{position:relative;isolation:isolate;padding-top:48px;text-align:center}
+/* The working day behind the hero (hero.tsx DayGrid): hairline hours like the
+   calendar below, the hour in the left margin, a dark line at the request's
+   time through the top card's header. Full width, behind everything. */
+.ag .hg{position:absolute;z-index:-1;top:0;bottom:-40px;left:50%;width:100vw;transform:translateX(-50%);pointer-events:none}
+.ag .hg-h,.ag .hg-now{position:absolute;left:0;right:0;top:0;transition:transform .5s var(--ease)}
+.ag .hg-h{height:1px;background:var(--hair)}
+.ag .hg span{position:absolute;left:max(20px,calc(50% - 600px));top:-7px;padding-right:8px;background:var(--bg);font-size:11px;line-height:14px;color:var(--dim);font-variant-numeric:tabular-nums;transition:opacity .2s var(--ease)}
+.ag .hg span[data-hid]{opacity:0}
+.ag .hg-now{height:1.5px;margin-top:-.25px;background:var(--fg)}
+.ag .hg-now span{font-weight:600;color:var(--fg)}
+.ag .hg-now i{position:absolute;left:calc(max(20px,calc(50% - 600px)) + 44px);top:-5.25px;width:2px;height:12px;border-radius:1px;background:var(--fg)}
+@media (prefers-reduced-motion:reduce){.ag .hg-h,.ag .hg-now{transition:none}}
 .ag .hero h1{font-size:64px;line-height:1;font-weight:500;letter-spacing:-.048em;text-wrap:balance;max-width:760px;margin:0 auto}
 .ag .hero .lead{margin:20px auto 0;font-size:18px;line-height:1.5;color:var(--mut);text-wrap:pretty}
 .ag .hero .ctas{display:flex;justify-content:center;gap:10px;margin-top:28px}
@@ -506,6 +518,10 @@
   .ag .hero .ctas>a{flex:1;padding:0 12px}
   .ag .fine{justify-content:flex-start;font-size:12.5px;margin-top:12px}
   .ag .stack{width:100%;margin-top:28px;padding-bottom:20px}
+  /* Only the top card takes space, so it is never stretched to the tallest
+     request; the ones behind are drawn behind it at its size. */
+  .ag .req:not([data-pos="0"]){position:absolute;inset:0 0 20px}
+  .ag .hg span,.ag .hg-now i{display:none}
   .ag .req{padding:16px;border-radius:20px}
   .ag .req[data-pos="1"]{transform:translateY(10px) scale(.95)}
   .ag .req[data-pos="2"]{transform:translateY(19px) scale(.9)}

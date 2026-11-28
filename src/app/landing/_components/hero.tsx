@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { LICENSE } from "../claims"
 import { si_github, si_whatsapp } from "./brand-paths"
@@ -303,9 +303,72 @@ function Queue() {
   )
 }
 
+const mins = (t: string) => {
+  const [h, m] = t.split(":").map(Number)
+  return h * 60 + m
+}
+
+/**
+ * The working day behind the hero, as in the calendar further down: faint
+ * hour lines from 08:00 (under the buttons, so the headline stays on a clean
+ * page), the hour in the left margin, and a dark "now" line through the top
+ * card's header at that request's time (09:15, then 09:16, 09:18). The lines
+ * are placed from the card's header once the page has laid out, and again
+ * when it resizes; without JavaScript the hero is simply white.
+ */
+function DayGrid() {
+  const { cur } = useStory()
+  const at = REQUESTS[Math.min(cur, REQUESTS.length - 1)].time
+  const [box, setBox] = useState<{ head: number; height: number; hh: number } | null>(null)
+  // Its own element finds the hero (a parent's ref is not attached yet when a child's layout effect runs).
+  const ref = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const hero = ref.current?.closest<HTMLElement>(".hero")
+    if (!hero) return
+    const place = () => {
+      const head = hero.querySelector<HTMLElement>(".req[data-pos='0'] .who small, .req .who small")
+      if (!head) return
+      // Layout offsets, not on-screen boxes: a card mid-way through its
+      // entrance (translate + scale) would put the line a few pixels off.
+      let y = head.offsetHeight / 2
+      for (let el: HTMLElement | null = head; el && el !== hero; el = el.offsetParent as HTMLElement | null) y += el.offsetTop
+      setBox({ head: y, height: hero.offsetHeight + 40, hh: window.innerWidth < 1024 ? 52 : 64 })
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(hero)
+    return () => ro.disconnect()
+  }, [])
+
+  if (!box) return <div className="hg" aria-hidden="true" ref={ref} />
+  const { head, height, hh } = box
+  // The hour lines slide so the current request's minute sits on the header.
+  const y = (t: number) => head + ((t - mins(at)) / 60) * hh
+  const y8 = y(8 * 60)
+  const mask = `linear-gradient(to bottom,transparent ${y8 - 48}px,#000 ${y8 + 8}px,#000 ${Math.round(height * 0.72)}px,transparent ${height}px)`
+  const hours: number[] = []
+  for (let h = 8; h < 24 && y(h * 60) <= height; h++) hours.push(h)
+  return (
+    <div className="hg" aria-hidden="true" ref={ref} style={{ maskImage: mask, WebkitMaskImage: mask }}>
+      {hours.map((h) => (
+        <div key={h} className="hg-h" style={{ transform: `translateY(${y(h * 60)}px)` }}>
+          {/* The hour the "now" label would sit on steps aside. */}
+          <span data-hid={Math.abs(y(h * 60) - head) < 18 || undefined}>{String(h).padStart(2, "0")}:00</span>
+        </div>
+      ))}
+      <div className="hg-now" style={{ transform: `translateY(${head}px)` }}>
+        <span>{at}</span>
+        <i />
+      </div>
+    </div>
+  )
+}
+
 export function Hero() {
   return (
     <section className="hero wrap" aria-labelledby="hero-title">
+      <DayGrid />
       <h1 id="hero-title">Nothing risky happens until you say yes.</h1>
       <p className="lead">Open-source AI employees for support, ops and engineering teams.</p>
       <div className="ctas">
