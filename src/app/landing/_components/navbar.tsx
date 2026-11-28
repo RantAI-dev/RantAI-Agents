@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useRef } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Menu, X } from "lucide-react"
 
 import { DOCS_URL } from "../claims"
@@ -39,11 +39,11 @@ function LanguageSwitch({ size = "sm", className = "" }: { size?: "sm" | "lg"; c
   const pad = size === "lg" ? "px-5 py-2.5 text-sm" : "px-2.5 py-1 text-xs"
   return (
     <div role="group" aria-label="Language" className={`flex items-center rounded-full bg-foreground/[0.06] p-0.5 ${className}`}>
-      <span aria-current="true" className={`rounded-full font-medium ${pad} bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)]`}>
+      <span aria-current="true" className={`rounded-full font-medium transition-colors ${pad} bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)]`}>
         EN
       </span>
       <Tip label="Bahasa Indonesia is coming soon" side="bottom">
-        <span aria-disabled="true" tabIndex={0} className={`rounded-full font-medium ${pad} cursor-default text-foreground/55`}>
+        <span aria-disabled="true" tabIndex={0} className={`rounded-full font-medium transition-colors ${pad} cursor-default text-foreground/55`}>
           ID
         </span>
       </Tip>
@@ -56,6 +56,22 @@ export function Navbar() {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const sheetId = useId()
+
+  // The bar's "Self-host free" stays quiet (ghost) while the hero's own call to
+  // action is on screen, and becomes the main button once that one scrolls
+  // away. Without a hero CTA on the page it is the main button.
+  const [heroCta, setHeroCta] = useState(true)
+  useEffect(() => {
+    const el = document.querySelector("[data-hero-cta], .hero .ctas")
+    if (!el) {
+      setHeroCta(false)
+      return
+    }
+    const bar = headerRef.current?.offsetHeight ?? 64
+    const io = new IntersectionObserver(([e]) => setHeroCta(e.isIntersecting), { rootMargin: `-${bar}px 0px 0px 0px` })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
 
   // Glass once the page has scrolled. Written as an attribute: no re-render.
   useEffect(() => {
@@ -174,7 +190,11 @@ export function Navbar() {
         </div>
         <div className="flex items-center gap-2">
           <LanguageSwitch className="hidden lg:flex" />
-          <PillLink href="#get" className="h-10 px-4 max-[379px]:hidden lg:h-9">
+          <PillLink
+            href="#get"
+            data-quiet={heroCta || undefined}
+            className={`h-10 px-4 max-[379px]:hidden lg:h-9${heroCta ? " bg-transparent text-foreground hover:bg-foreground/[0.06]" : ""}`}
+          >
             Self-host free
           </PillLink>
           <button

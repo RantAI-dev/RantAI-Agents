@@ -18,7 +18,6 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 function Row({ t }: { t: (typeof TOOL_RISKS)[number] }) {
   return (
     <div className="trow" data-tool={t.tool}>
-      <span className="tool">{t.tool}</span>
       <span className="w">{t.what}</span>
       <span className={`risk ${t.risk}`}>{cap(t.risk)}</span>
     </div>
@@ -108,7 +107,8 @@ export function TrustSection() {
             </div>
           </div>
           <div className="score">
-            <span className="num tn">{score}</span>
+            {/* A fixed slot as wide as "100", and a fixed column for the level, so dragging never moves the block. */}
+            <span className="num">{score}</span>
             <span className="lv" aria-live="polite">
               <b>
                 {level.code} · {level.label}

@@ -2,20 +2,22 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import { HANDOFF_STATES, WORKSPACE_FILE_ROLES } from "../claims"
+import { WORKSPACE_FILE_ROLES } from "../claims"
 import { si_gmail } from "./brand-paths"
 import { Brand, Icon } from "./icons"
 import { decide, useStory } from "./story"
 
 /**
  * "A day at work": the rest of the Customer Support Agent's Monday, from
- * the shift starting to the day's tally. On a desktop a sticky ruler beside
- * it fills as you scroll and jumps to a moment on click. The 09:15 moment is
- * the request at the top of the page, so it follows your answer there.
+ * the shift starting to the day's tally. On a desktop a sticky calendar day
+ * beside it shows every moment as an event, with a "now" line that follows
+ * your scroll; an event jumps to its moment on click. The 09:15 moment is the
+ * request at the top of the page, so it (and its event) follow your answer.
  */
 
 type Kind = "sys" | "run" | "ask" | "hand"
-type Moment = { t: string; k: Kind; h: string; m: React.ReactNode; ui: React.ReactNode }
+/** `s` is the calendar event's short title, `d` its length in minutes (long enough to read). */
+type Moment = { t: string; k: Kind; h: string; s: string; d: number; m: React.ReactNode; ui: React.ReactNode }
 
 const Sep = () => <span className="sep">·</span>
 
@@ -36,8 +38,7 @@ function PendingApproval() {
     <>
       <div className="snip-h">
         <Icon name="shield" />
-        Pending approvals<span className="pill neu tn">1</span>
-        <span className="r">Activity</span>
+        Pending approvals
       </div>
       <div className="pend">
         <div className="pend-h">
@@ -48,7 +49,6 @@ function PendingApproval() {
           <time className="tn">09:15</time>
         </div>
         <div className="bt">
-          <span className="tool">channel_dispatch</span>
           <span className="bt-a">
             <button type="button" className="b sm b-gh" disabled={!live} onClick={() => decide(0, false)}>
               <Icon name="x" />
@@ -84,11 +84,13 @@ const DAY: Moment[] = [
     t: "09:00",
     k: "sys",
     h: "Started its shift.",
+    s: "Starts shift",
+    d: 45,
     m: (
       <>
         Own container
         <Sep />
-        workspace loaded
+        its own files
       </>
     ),
     ui: (
@@ -96,12 +98,6 @@ const DAY: Moment[] = [
         <div className="snip-h">
           <Icon name="box" />
           Workspace
-          <span className="r">
-            <span className="pill ok">
-              <i />
-              Running
-            </span>
-          </span>
         </div>
         <div className="snip-b">
           {WORKSPACE_FILE_ROLES.map((f) => (
@@ -122,18 +118,14 @@ const DAY: Moment[] = [
     t: "09:02",
     k: "run",
     h: "Read 14 new tickets.",
-    m: (
-      <>
-        On its own
-        <Sep />
-        from Gmail
-      </>
-    ),
+    s: "Reads tickets",
+    d: 58,
+    m: <>On its own</>,
     ui: (
       <>
         <div className="snip-h">
           <Icon name="inbox" />
-          Inbox<span className="pill neu tn">14 new</span>
+          Inbox
           <span className="r">
             <Brand mark={si_gmail} style={{ width: 14, height: 14, color: "#ea4335" }} />
             Gmail
@@ -156,14 +148,9 @@ const DAY: Moment[] = [
     t: "09:06",
     k: "run",
     h: "Found the answer in your own files.",
-    m: (
-      <>
-        <span className="tool">knowledge_search</span>
-        <span className="risk low">Low risk</span>
-        <Sep />
-        on its own
-      </>
-    ),
+    s: "Finds answer",
+    d: 49,
+    m: <>Low risk, so it ran on its own</>,
     ui: (
       <div className="kb">
         <div>
@@ -201,10 +188,11 @@ const DAY: Moment[] = [
     t: "09:15",
     k: "ask",
     h: "Asked you before replying to a customer.",
+    s: "Asks to reply",
+    d: 45,
     m: (
       <>
-        <span className="tool">channel_dispatch</span>
-        <span className="risk high">High risk</span>
+        High risk, so it waited for you
         <Sep />
         the request at the top of this page
       </>
@@ -215,38 +203,26 @@ const DAY: Moment[] = [
     t: "11:20",
     k: "hand",
     h: "Handed an upset customer to a person.",
-    m: (
-      <>
-        Live chat
-        <Sep />a teammate took over
-      </>
-    ),
+    s: "Hands off to a person",
+    d: 50,
+    m: <>A teammate took over in the same chat</>,
     ui: (
       <>
         <div className="snip-h">
           <Icon name="hand" />
           Live chat
-          <span className="r">
-            <span className="pill ok">
-              <i />
-              Agent connected
-            </span>
-          </span>
         </div>
         <div className="chat">
           <div className="msg in">
             <small>Customer</small>This is the third time I am asking about this order.
           </div>
-          <div className="msg out">I&apos;m sorry. I&apos;m bringing in a teammate who can help right away.</div>
+          <div className="msg out ai">
+            <small>Customer Support Agent</small>I&apos;m sorry. I&apos;m bringing in a teammate who can help right away.
+          </div>
           <p className="sysline">Handed to a person · 11:20</p>
-        </div>
-        <div className="steps">
-          {HANDOFF_STATES.slice(0, 4).map((s, k) => (
-            <div key={s} className={`step ${k < 3 ? "done" : "cur"}`}>
-              <i />
-              {s}
-            </div>
-          ))}
+          <div className="msg out mate">
+            <small>Teammate</small>Hi, I&apos;m here now and I have your order open.
+          </div>
         </div>
       </>
     ),
@@ -255,10 +231,11 @@ const DAY: Moment[] = [
     t: "14:30",
     k: "ask",
     h: "Asked to save a note for the team.",
+    s: "Asks to save a note",
+    d: 45,
     m: (
       <>
-        <span className="tool">write_note</span>
-        <span className="risk medium">Medium risk</span>
+        Medium risk, so it asked
         <Sep />
         you approved
       </>
@@ -274,7 +251,9 @@ const DAY: Moment[] = [
         </div>
         <p className="hint">
           <Icon name="shield" />
-          At L3 this runs on its own.<a href="#trust">Trust levels</a>
+          <span className="dk">With more trust, this runs on its own.</span>
+          <span className="ph">With trust, it runs alone.</span>
+          <a href="#trust">Trust levels</a>
         </p>
       </div>
     ),
@@ -283,43 +262,45 @@ const DAY: Moment[] = [
     t: "17:30",
     k: "sys",
     h: "Finished the day. All of it is logged.",
+    s: "Ends the day",
+    d: 30,
     m: (
       <>
-        Run completed
-        <Sep />
         Customer Support Agent
+        <Sep />
+        Monday
       </>
     ),
     ui: (
       <>
         <div className="snip-h">
           <Icon name="pulse" />
-          Today<span className="r tn">Mon 09:00–17:30</span>
+          Today<span className="r">Mon 09:00–17:30</span>
         </div>
         <div className="sum">
           <div className="k-sys">
-            <b className="tn">14</b>
+            <b>14</b>
             <span>Tickets read</span>
           </div>
           <div className="k-run">
-            <b className="tn">11</b>
+            <b>11</b>
             <span>
               <i />
-              Answered on its own
+              On its own
             </span>
           </div>
           <div className="k-ask">
-            <b className="tn">2</b>
+            <b>2</b>
             <span>
               <i />
               Asked you
             </span>
           </div>
           <div className="k-hand">
-            <b className="tn">1</b>
+            <b>1</b>
             <span>
               <i />
-              Handed to a person
+              Handed off
             </span>
           </div>
         </div>
@@ -329,9 +310,8 @@ const DAY: Moment[] = [
           <i className="k-hand" style={{ flex: 1 }} />
         </div>
         <div className="snip-f">
-          <span>Every step is in the audit log.</span>
           <a className="lnk" href="#audit">
-            Open the log <Icon name="arrow" />
+            Open the audit log <Icon name="arrow" />
           </a>
         </div>
       </>
@@ -339,15 +319,119 @@ const DAY: Moment[] = [
   },
 ]
 
-/** Position on the 08:00–18:00 ruler, in percent. */
-const pct = (t: string) => {
+
+/** The calendar's day runs 08:00 to 18:00. */
+const DAY_FROM = 8 * 60
+const DAY_LEN = 10 * 60
+const HOURS = Array.from({ length: 11 }, (_, k) => 8 + k)
+const mins = (t: string) => {
   const [h, m] = t.split(":").map(Number)
-  return ((h * 60 + m - 8 * 60) / 600) * 100
+  return h * 60 + m
+}
+/** Where a time sits on the calendar, in percent of the day. */
+const pct = (m: number) => ((m - DAY_FROM) / DAY_LEN) * 100
+
+/**
+ * Lay the events out the way calendars do: events that overlap share the
+ * width side by side, each in the first column that is free at its start.
+ */
+const EVENTS = (() => {
+  const ev = DAY.map((d, i) => ({ i, a: mins(d.t), b: mins(d.t) + d.d, col: 0, cols: 1 }))
+  let group: typeof ev = []
+  let end = -1
+  const close = () => {
+    const n = Math.max(...group.map((e) => e.col)) + 1
+    group.forEach((e) => (e.cols = n))
+  }
+  for (const e of ev) {
+    if (group.length && e.a >= end) {
+      close()
+      group = []
+    }
+    const taken = group.filter((g) => g.b > e.a).map((g) => g.col)
+    while (taken.includes(e.col)) e.col++
+    group.push(e)
+    end = Math.max(end, e.b)
+  }
+  if (group.length) close()
+  return ev
+})()
+
+/** Shift hours: before 09:00 and after 17:30 the calendar is shaded, like time outside working hours. */
+const SHIFT = { from: mins(DAY[0].t), to: mins(DAY[DAY.length - 1].t) }
+
+function DayCalendar({ on, jump }: { on: number; jump: (i: number) => void }) {
+  const { decisions } = useStory()
+  // The 09:15 event follows your answer at the top of the page (until then, the day as it went: approved).
+  const last = decisions.findLast((d) => d.req === 0)
+  const rejected = last ? !last.ok : false
+  const askAt = DAY.findIndex((d) => d.t === "09:15")
+
+  return (
+    <div className="cal" role="group" aria-label="Monday, 08:00 to 18:00">
+      <div className="cal-g">
+        {HOURS.map((h) => (
+          <span key={h} className="cal-h" style={{ top: `${pct(h * 60)}%` }} aria-hidden="true">
+            <span>{String(h).padStart(2, "0")}:00</span>
+          </span>
+        ))}
+        <div className="cal-off" style={{ top: 0, height: `${pct(SHIFT.from)}%` }} aria-hidden="true" />
+        <div className="cal-off" style={{ top: `${pct(SHIFT.to)}%`, bottom: 0 }} aria-hidden="true" />
+        {EVENTS.map(({ i, a, b, col, cols }) => {
+          const d = DAY[i]
+          const ask = i === askAt
+          const no = ask && rejected
+          const outcome = ask ? (no ? `rejected by you at ${last!.at.slice(0, 5)}` : `approved${last ? " by you" : ""} at ${last ? last.at.slice(0, 5) : "09:21"}`) : ""
+          const state = i < on ? "past" : i === on ? "on" : "next"
+          return (
+            <button
+              key={d.t}
+              type="button"
+              className={`ev k-${d.k} ${state}${no ? " no" : ""}${b - a < 40 || cols === 1 ? " one" : ""}`}
+              style={{
+                top: `${pct(a)}%`,
+                height: `${((b - a) / DAY_LEN) * 100}%`,
+                left: `calc(${(col / cols) * 100}% + 1px)`,
+                width: `calc(${100 / cols}% - 3px)`,
+              }}
+              aria-label={`${d.t}, ${d.h}${outcome ? ` It was ${outcome}.` : ""}`}
+              aria-current={i === on ? "step" : undefined}
+              onClick={() => jump(i)}
+            >
+              <b>{d.s}</b>
+              <span className="ev-t">
+                {d.t}
+                {ask && <Icon name={no ? "x" : "check"} />}
+              </span>
+            </button>
+          )
+        })}
+        <div className="cal-now" style={{ top: `${pct(mins(DAY[on].t))}%` }} aria-hidden="true">
+          <i />
+        </div>
+      </div>
+      <div className="legend" aria-hidden="true">
+        <span className="k-run">
+          <i />
+          On its own
+        </span>
+        <span className="k-ask">
+          <i />
+          Asked you
+        </span>
+        <span className="k-hand">
+          <i />
+          Handed to a person
+        </span>
+      </div>
+    </div>
+  )
 }
 
 export function DaySection() {
   const [on, setOn] = useState(0)
   const listRef = useRef<HTMLOListElement>(null)
+  const sideRef = useRef<HTMLElement>(null)
 
   // The moment crossing the middle of the screen is the current one.
   useEffect(() => {
@@ -362,6 +446,15 @@ export function DaySection() {
     return () => io.disconnect()
   }, [])
 
+  // The sticky column sits in the middle of the screen: it needs its own height for that.
+  useEffect(() => {
+    const side = sideRef.current
+    if (!side) return
+    const ro = new ResizeObserver(() => side.style.setProperty("--side-h", `${side.offsetHeight}px`))
+    ro.observe(side)
+    return () => ro.disconnect()
+  }, [])
+
   const jump = (i: number) => {
     const m = listRef.current?.querySelectorAll<HTMLElement>(".mo")[i]
     if (!m) return
@@ -372,54 +465,18 @@ export function DaySection() {
   return (
     <section className="sec wrap" id="day" aria-labelledby="day-title">
       <div className="day-in">
-        <aside className="day-side">
+        <aside className="day-side" ref={sideRef}>
           <p className="eyebrow">A day at work</p>
           <h2 className="h2" id="day-title">
             The rest of its Monday.
           </h2>
           <p className="lead">One Customer Support Agent, from 09:00 to 17:30. It works alone and stops where it should.</p>
-          <div className="ruler" role="group" aria-label="Monday, 08:00 to 18:00">
-            <div className="base" />
-            <div className="fill" style={{ width: `${pct(DAY[on].t)}%` }} />
-            {[8, 10, 12, 14, 16, 18].map((h) => (
-              <span key={h} className={`hr tn${h === 18 ? " end" : ""}`} style={{ left: `${(h - 8) * 10}%` }} aria-hidden="true">
-                {String(h).padStart(2, "0")}:00
-              </span>
-            ))}
-            {DAY.map((d, i) => (
-              <button
-                key={d.t}
-                type="button"
-                className={`k-${d.k}${i <= on ? " lit" : ""}${i === on ? " on" : ""}`}
-                style={{ left: `${pct(d.t)}%` }}
-                aria-label={`${d.t}, ${d.h}`}
-                aria-current={i === on ? "step" : undefined}
-                data-tip={`${d.t} · ${d.h}`}
-                onClick={() => jump(i)}
-              >
-                <i />
-              </button>
-            ))}
-          </div>
-          <div className="legend" aria-hidden="true">
-            <span className="k-run">
-              <i />
-              On its own
-            </span>
-            <span className="k-ask">
-              <i />
-              Asked you
-            </span>
-            <span className="k-hand">
-              <i />
-              Handed to a person
-            </span>
-          </div>
+          <DayCalendar on={on} jump={jump} />
         </aside>
         <ol className="moments" ref={listRef}>
           {DAY.map((d, i) => (
             <li key={d.t} className={`mo k-${d.k}${i === on ? " on" : ""}`} data-i={i}>
-              <div className="mo-t tn">{d.t}</div>
+              <div className="mo-t">{d.t}</div>
               <div className="mo-rail">
                 <i />
               </div>

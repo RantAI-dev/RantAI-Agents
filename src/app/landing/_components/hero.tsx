@@ -1,12 +1,12 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 
-import { LICENSE, levelFor } from "../claims"
+import { LICENSE } from "../claims"
 import { si_github, si_whatsapp } from "./brand-paths"
 import { Brand, DoubleTick, Icon } from "./icons"
 import { PillLink } from "./ui"
-import { EMPLOYEES, REJECT_REASONS, REQUESTS, cancelReject, decide, replay, riskOf, startReject, useStory, type CardState } from "./story"
+import { EMPLOYEES, REJECT_REASONS, REQUESTS, cancelReject, decide, replay, startReject, useStory, type CardState } from "./story"
 
 /**
  * The hero is the product's core moment: an employee asks before it acts.
@@ -16,7 +16,6 @@ import { EMPLOYEES, REJECT_REASONS, REQUESTS, cancelReject, decide, replay, risk
  * in the day, the trust slider and the audit log below (story.ts).
  */
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 function Preview({ i }: { i: number }) {
   if (i === 0)
@@ -70,7 +69,7 @@ function Preview({ i }: { i: number }) {
 
 const WHY = [
   {
-    text: "The order is 12 days old. Refunds are allowed within 30 days of delivery.",
+    text: "Messages to customers are high risk. This order is 12 days old, inside the 30-day refund window.",
     src: (
       <span className="fi">
         <Icon name="file" />
@@ -116,52 +115,12 @@ const VIA = [
   </>,
 ]
 
-/** Counts from the last value to the new one (420 ms, ease-out), or jumps when motion is reduced. */
-function Count({ value }: { value: number }) {
-  const ref = useRef<HTMLElement>(null)
-  const last = useRef(value)
-  useEffect(() => {
-    const el = ref.current
-    const from = last.current
-    last.current = value
-    if (!el || from === value) return
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      el.textContent = String(value)
-      return
-    }
-    const t0 = performance.now()
-    let frame = 0
-    const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / 420)
-      el.textContent = String(Math.round(from + (value - from) * (1 - Math.pow(1 - k, 3))))
-      if (k < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [value])
-  return (
-    <b ref={ref} className="tn">
-      {value}
-    </b>
-  )
-}
-
-function RequestCard({ i, pos, card, trust, preview, setPreview }: { i: number; pos: string; card: CardState; trust: number; preview: "ok" | "no" | null; setPreview: (p: "ok" | "no" | null) => void }) {
+function RequestCard({ i, pos, card }: { i: number; pos: string; card: CardState }) {
   const r = REQUESTS[i]
   const emp = EMPLOYEES[r.emp]
-  const risk = riskOf(r.tool)
-  const level = levelFor(EMPLOYEES[r.emp].trust)
   const decided = card.status === "ok" || card.status === "no"
   const top = pos === "0"
   const rejecting = card.status === "rejecting"
-
-  // The small delta next to the score: a preview while a button is pointed at, the change once decided.
-  let dl: { cls: string; text: string } | null = null
-  if (decided) dl = card.status === "ok" ? { cls: "up", text: "+2" } : { cls: "down", text: "−3" }
-  else if (rejecting || preview) {
-    const kind = rejecting ? "no" : preview
-    dl = { cls: kind === "ok" ? "up" : "down", text: `→ ${trust + (kind === "ok" ? 2 : -3)}` }
-  }
 
   // Once answered, its buttons go away: keep keyboard focus on the card so it can follow the queue.
   const ref = useRef<HTMLElement>(null)
@@ -169,13 +128,6 @@ function RequestCard({ i, pos, card, trust, preview, setPreview }: { i: number; 
     const el = ref.current
     if (decided && el && el !== document.activeElement && el.contains(document.activeElement)) el.focus({ preventScroll: true })
   }, [decided])
-
-  const hover = (kind: "ok" | "no") => ({
-    onPointerEnter: () => !rejecting && setPreview(kind),
-    onPointerLeave: () => !rejecting && setPreview(null),
-    onFocus: () => setPreview(kind),
-    onBlur: () => !rejecting && setPreview(null),
-  })
 
   return (
     <article
@@ -194,31 +146,10 @@ function RequestCard({ i, pos, card, trust, preview, setPreview }: { i: number; 
         </span>
         <div className="who">
           <b>{emp.name}</b>
-          <small>
-            {level.code} · {level.label}
-            <span className="sep">·</span>
-            <span className="trust">
-              Trust <Count value={trust} />
-              <span className={`dl tn${dl ? ` on ${dl.cls}` : ""}`} aria-hidden={!dl}>
-                {dl?.text}
-              </span>
-            </span>
-          </small>
-        </div>
-        <div className="req-r">
-          <time className="tn">{r.time}</time>
-          <span className={`pill ${card.status === "ok" ? "ok" : card.status === "no" ? "no" : "wait"}`}>
-            <i />
-            {card.status === "ok" ? "Approved" : card.status === "no" ? "Rejected" : "Waiting"}
-          </span>
+          <small className="via">{VIA[i]}</small>
         </div>
       </div>
       <h3>{r.title}</h3>
-      <div className="meta">
-        <span className="tool">{r.tool}</span>
-        <span className={`risk ${risk}`}>{cap(risk)} risk</span>
-        <span className="via">{VIA[i]}</span>
-      </div>
       <div className="req-b">
         <div>
           <Preview i={i} />
@@ -276,12 +207,12 @@ function RequestCard({ i, pos, card, trust, preview, setPreview }: { i: number; 
           )}
         </div>
         <div className="acts">
-          <button type="button" className="b b-gh danger" data-b="no" onClick={() => startReject(i)} {...hover("no")}>
+          <button type="button" className="b b-gh danger" data-b="no" onClick={() => startReject(i)}>
             <Icon name="x" />
             Reject
             <kbd>R</kbd>
           </button>
-          <button type="button" className="b b-pri" data-b="ok" onClick={() => decide(i, true)} {...hover("ok")}>
+          <button type="button" className="b b-pri" data-b="ok" onClick={() => decide(i, true)}>
             <Icon name="check" />
             Approve
             <kbd>A</kbd>
@@ -293,17 +224,15 @@ function RequestCard({ i, pos, card, trust, preview, setPreview }: { i: number; 
 }
 
 function Queue() {
-  const { cur, cards, trust } = useStory()
+  const { cur, cards } = useStory()
   const stackRef = useRef<HTMLDivElement>(null)
-  const [preview, setPreview] = useState<"ok" | "no" | null>(null)
   const done = cur >= REQUESTS.length
 
-  // A new card on top: no stale preview, and keyboard focus follows the queue.
+  // A new card on top: keyboard focus follows the queue.
   const lastCur = useRef(cur)
   useLayoutEffect(() => {
     if (lastCur.current === cur) return
     lastCur.current = cur
-    setPreview(null)
     const stack = stackRef.current
     if (!stack || !stack.contains(document.activeElement)) return
     const next = done ? stack.querySelector<HTMLElement>("[data-replay]") : stack.querySelector<HTMLElement>(`.req[data-i="${cur}"]`)
@@ -328,12 +257,10 @@ function Queue() {
       } else if (k === "r") {
         e.preventDefault()
         startReject(i)
-        setPreview("no")
       } else if (rejecting && (k === "1" || k === "2" || k === "3")) {
         decide(i, false, REJECT_REASONS[+k - 1])
       } else if (k === "escape" && rejecting) {
         cancelReject(i)
-        setPreview(null)
       }
     }
     document.addEventListener("keydown", onKey)
@@ -345,7 +272,7 @@ function Queue() {
       {REQUESTS.map((r, i) => {
         const p = i - cur
         const pos = p < 0 ? "gone" : p > 2 ? "hide" : String(p)
-        return <RequestCard key={i} i={i} pos={pos} card={cards[i]} trust={trust[r.emp]} preview={p === 0 ? preview : null} setPreview={setPreview} />
+        return <RequestCard key={i} i={i} pos={pos} card={cards[i]} />
       })}
       <div className={`caught${done ? " on" : ""}`} inert={!done}>
         <div>
