@@ -73,6 +73,8 @@ const columns: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: "RantAI Agents", href: "#top", current: true, logo: <AgentsMark className="h-3.5 w-auto max-w-5 shrink-0 text-[#050a30]" /> },
       ...FAMILY.map((f) => ({ label: f.name, href: f.href, external: true, logo: productLogo(LOGOS[f.name].file, LOGOS[f.name].ratio) })),
+      // The company mark, rantai-page public/rant-ai.png (its footer's logo).
+      { label: "rantai.dev", href: "https://rantai.dev", external: true, logo: productLogo("rantai.png", 1) },
     ],
   },
 ]
