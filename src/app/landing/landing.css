@@ -193,38 +193,42 @@
 /* The sticky column sits in the middle of what the navbar leaves (its height comes from day-section.tsx). */
 .ag .day-side{position:sticky;top:max(80px,calc(50vh + 32px - var(--side-h,640px) / 2))}
 .ag .day-side .lead{max-width:380px}
+/* Kinds of work, in Notion Calendar's colours: blue on its own, orange when
+   it asks you, purple when it hands off to a person. */
 .ag .k-sys{--c:#090b0c}
-.ag .k-run{--c:#0c7d4d}
-.ag .k-ask{--c:#b25e00}
-.ag .k-hand{--c:#1558b0}
+.ag .k-run{--c:#2b9fe0}
+.ag .k-ask{--c:#f07a2e}
+.ag .k-hand{--c:#9654ec}
 /* The day as a calendar column: hour lines, events sized by their length, a "now" line. */
 .ag .cal{margin-top:28px;--hh:clamp(38px,calc((100vh - 400px) / 10),54px)}
-.ag .cal-g{position:relative;height:calc(var(--hh) * 10);margin:6px 0 0 44px}
-.ag .cal-h{position:absolute;left:-44px;right:0;z-index:1;display:flex;align-items:center;gap:8px;height:12px;margin-top:-6px;font-size:11px;line-height:12px;color:var(--dim);pointer-events:none}
+.ag .cal-g{position:relative;height:calc(var(--hh) * 10);margin:6px 0 0 48px}
+.ag .cal-h{position:absolute;left:-48px;right:0;z-index:1;display:flex;align-items:center;gap:8px;height:12px;margin-top:-6px;font-size:11px;line-height:12px;color:var(--dim);pointer-events:none}
 .ag .cal-h span{width:34px;text-align:right;flex:none}
 .ag .cal-h:after{content:"";flex:1;height:1px;background:var(--hair)}
 .ag .cal-off{position:absolute;left:0;right:0;background:#f7f8f8;border-radius:2px}
-.ag .ev{position:absolute;z-index:2;display:flex;flex-wrap:wrap;align-content:flex-start;column-gap:6px;padding:3px 6px 3px 9px;border-radius:6px;overflow:hidden;text-align:left;font-size:11.5px;line-height:14px;color:color-mix(in srgb,var(--c) 80%,#000);background:color-mix(in srgb,var(--c) 11%,#fff);box-shadow:inset 3px 0 0 var(--c);transition:background-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease),opacity .2s var(--ease)}
-.ag .ev.one{align-content:center}
-.ag .ev b{font-weight:500;letter-spacing:-.005em}
-.ag .ev-t{display:inline-flex;align-items:center;gap:3px;opacity:.72;white-space:nowrap}
+/* Events in the manner of Notion Calendar: a soft fill of the event's colour,
+   a solid bar on the left with a pale strip beside it, the title in a deep
+   shade of the same colour. */
+.ag .ev{position:absolute;left:1px;right:2px;z-index:2;display:flex;flex-wrap:nowrap;align-items:center;column-gap:6px;padding:0 8px 0 15px;white-space:nowrap;border-radius:5px;overflow:hidden;text-align:left;font-size:12px;line-height:14px;color:color-mix(in srgb,var(--c) 62%,#000);background:color-mix(in srgb,var(--c) 18%,#fff);transition:background-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
+.ag .ev:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.ag .ev:after{content:"";position:absolute;left:4px;top:0;bottom:0;width:3px;background:color-mix(in srgb,var(--c) 7%,#fff)}
+.ag .ev b{font-weight:500;letter-spacing:-.005em;overflow:hidden;text-overflow:ellipsis}
+.ag .ev-t{display:inline-flex;align-items:center;gap:3px;opacity:.7;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ag .ev-t svg.ic{width:11px;height:11px;stroke-width:2.25}
-.ag .ev.k-sys{background:#eef0f1;box-shadow:inset 3px 0 0 #a7b2b5}
+.ag .ev.k-sys{--c:#7d8a8d;color:#3d4547}
 .ag .ev.no{--c:var(--rej)}
-.ag .ev.next{background:color-mix(in srgb,var(--c) 5%,#fff);box-shadow:inset 3px 0 0 color-mix(in srgb,var(--c) 38%,#fff);color:color-mix(in srgb,var(--c) 62%,#fff)}
-.ag .ev.k-sys.next{background:#f4f5f6;box-shadow:inset 3px 0 0 #d3d9da}
-.ag .ev.on{z-index:3;background:color-mix(in srgb,var(--c) 21%,#fff);transform:translateY(-1px);box-shadow:inset 3px 0 0 var(--c),0 1px 2px rgb(9 11 12/.06),0 8px 20px -8px color-mix(in srgb,var(--c) 45%,transparent)}
-.ag .ev.k-sys.on{background:#e2e6e7;box-shadow:inset 3px 0 0 var(--fg),0 1px 2px rgb(9 11 12/.06),0 8px 20px -8px rgb(9 11 12/.25)}
+.ag .ev.on{z-index:3;background:color-mix(in srgb,var(--c) 28%,#fff);transform:translateY(-1px);box-shadow:0 1px 2px rgb(9 11 12/.06),0 8px 20px -8px color-mix(in srgb,var(--c) 45%,transparent)}
 @media (hover:hover) and (pointer:fine){
-  .ag .ev:hover{transform:translateY(-1px);box-shadow:inset 3px 0 0 var(--c),0 1px 2px rgb(9 11 12/.06),0 8px 20px -8px rgb(9 11 12/.18)}
-  .ag .ev.k-sys:hover{box-shadow:inset 3px 0 0 #a7b2b5,0 1px 2px rgb(9 11 12/.06),0 8px 20px -8px rgb(9 11 12/.18)}
+  .ag .ev:hover{transform:translateY(-1px);box-shadow:0 1px 2px rgb(9 11 12/.06),0 8px 20px -8px rgb(9 11 12/.18)}
 }
 .ag .ev:focus-visible{z-index:4}
-/* The line runs under the events (so it never strikes through a title); its dot sits on top. */
-.ag .cal-now{position:absolute;left:-5px;right:3px;height:0;pointer-events:none;transition:top .5s var(--ease)}
-.ag .cal-now:before{content:"";position:absolute;z-index:1;left:5px;right:0;top:-1px;height:2px;border-radius:1px;background:var(--rej)}
-.ag .cal-now i{position:absolute;z-index:6;left:0;top:-5px;width:10px;height:10px;border-radius:50%;background:var(--rej);box-shadow:0 0 0 2px #fff}
-.ag .legend{display:flex;gap:14px;margin:14px 0 0 44px;font-size:12px;color:var(--mut);flex-wrap:wrap}
+/* Now: a dark line across the day at the current event, a short tick where
+   it starts, and the time in the hour column (Notion Calendar's marker). */
+.ag .cal-now{position:absolute;left:0;right:0;z-index:5;height:0;pointer-events:none;transition:top .5s var(--ease)}
+.ag .cal-now:before{content:"";position:absolute;left:0;right:0;top:-.75px;height:1.5px;background:var(--fg)}
+.ag .cal-now i{position:absolute;left:0;top:-6px;width:2px;height:12px;border-radius:1px;background:var(--fg)}
+.ag .cal-now b{position:absolute;right:calc(100% + 4px);top:-7px;width:40px;padding-right:2px;background:#fff;text-align:right;font-size:11px;line-height:14px;font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+.ag .legend{display:flex;gap:14px;margin:14px 0 0 48px;font-size:12px;color:var(--mut);flex-wrap:wrap}
 .ag .legend span{display:inline-flex;align-items:center;gap:6px}
 .ag .legend i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 .ag .moments{position:relative}
@@ -235,6 +239,13 @@
 .ag .mo-rail:before{content:"";position:absolute;left:50%;top:22px;bottom:-72px;width:1px;margin-left:-.5px;background:var(--line)}
 .ag .mo:last-child .mo-rail:before{display:none}
 .ag .mo-rail i{position:absolute;left:50%;top:9px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 2px var(--c);transition:box-shadow .35s var(--ease),transform .35s var(--ease)}
+.ag .mo-wrap{position:relative;min-width:0}
+.ag .mo-line{position:absolute;left:var(--x,122px);top:var(--y0,14px);height:var(--len,0);width:2px;margin-left:-1px;pointer-events:none;z-index:1}
+.ag .mo-line i{position:absolute;inset:0 0 auto;height:var(--fill,0);border-radius:2px;background:var(--fg)}
+.ag .mo-line i:after{content:"";position:absolute;left:50%;bottom:-3px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--fg);box-shadow:0 0 0 4px rgb(9 11 12/.1)}
+.ag .mo-rail i{z-index:2}
+.ag .mo.done .mo-rail i{box-shadow:inset 0 0 0 6px var(--c)}
+.ag .mo.done .mo-t{color:var(--mut)}
 .ag .mo.on .mo-t{color:var(--fg)}
 .ag .mo.on .mo-rail i{box-shadow:inset 0 0 0 6px var(--c),0 0 0 5px rgb(255 255 255),0 0 0 6px color-mix(in srgb,var(--c) 30%,transparent)}
 .ag .mo h3{font-size:21px;line-height:28px;font-weight:500;letter-spacing:-.022em}
@@ -271,12 +282,21 @@
 .ag .page i{display:block;height:4px;border-radius:2px;background:#e6eaeb;margin-bottom:6px}
 .ag .page i.hl{background:rgb(255 199 64/.55)}
 .ag .page b{display:block;height:6px;width:60%;border-radius:2px;background:#cfd6d8;margin-bottom:9px}
-.ag .pend{margin:12px;border-radius:12px;background:#fdf8f1;box-shadow:inset 0 0 0 1px rgb(178 94 0/.2);padding:14px}
-.ag .pend-h{display:flex;align-items:flex-start;gap:12px}
-.ag .pend-h b{font-size:14px;font-weight:500;display:block}
-.ag .pend-h p{font-size:13px;color:var(--mut);margin-top:3px;line-height:1.45}
-.ag .pend-h time{margin-left:auto;font-size:12px;color:var(--mut);white-space:nowrap}
-.ag .pend .bt{display:flex;gap:8px;margin-top:12px;align-items:center}
+/* 09:15 in the day: the customer's thread with the reply held as a draft. */
+.ag .snip-h .wa-ic{width:15px;height:15px;color:#25d366}
+.ag .wa.ap{border-radius:0;display:flex;flex-direction:column;gap:6px;padding:14px 16px 16px}
+.ag .wa-in{display:flow-root;position:relative;max-width:82%;width:fit-content;background:#fff;color:#111b21;font:14px/1.42 -apple-system,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;padding:6px 8px 7px 9px;border-radius:0 8px 8px 8px;box-shadow:0 1px .5px rgb(11 20 26/.13)}
+.ag .wa-in:before{content:"";position:absolute;left:-8px;top:0;width:8px;height:13px;background:#fff;clip-path:polygon(0 0,100% 0,100% 100%)}
+.ag .wa.ap .wa-b{max-width:82%;transition:background-color .3s var(--ease),opacity .3s var(--ease)}
+.ag .wa.ap .wa-b:after{transition:background-color .3s var(--ease)}
+.ag .wa.ap .wa-t svg.ic{width:12px;height:12px}
+.ag .wa.ap .tick-ok{display:block}
+.ag .wa.ap.wait .wa-b,.ag .wa.ap.wait .wa-b:after{background:#eef3ec}
+.ag .wa.ap.wait .wa-b{color:#54656f}
+.ag .wa.ap.no .wa-b{opacity:.55}
+.ag .ap-bar{display:flex;align-items:center;gap:12px;padding:12px 16px}
+.ag .ap-q{font-size:13px;font-weight:500}
+.ag .res{padding-top:14px}
 .ag .res{display:flex;align-items:center;gap:8px;padding:0 16px 14px;font-size:13px;color:var(--done);font-weight:500}
 .ag .res span{color:var(--mut);font-weight:400}
 .ag .res svg.ic{width:15px;height:15px}
@@ -320,7 +340,7 @@
 .ag .tp{margin-top:48px;background:var(--card);border-radius:28px;padding:32px}
 .ag .tp-top{display:flex;align-items:flex-end;gap:24px}
 .ag .tp-top .who b{font-size:15px}
-.ag .score{margin-left:auto;display:flex;align-items:baseline;gap:14px;flex:none}
+.ag .score{margin-left:auto;display:flex;align-items:center;gap:14px;flex:none}
 .ag .score .num{font-size:48px;line-height:.9;font-weight:500;letter-spacing:-.04em;width:3.1ch;flex:none;text-align:right}
 .ag .score .lv{display:flex;flex-direction:column;gap:4px;align-items:flex-start;width:236px;flex:none}
 .ag .score .lv b,.ag .score .lv span{white-space:nowrap}
@@ -482,7 +502,6 @@
   .ag .bar{margin:16px 12px 0}
   .ag .snip-f{padding:14px 12px}
   .ag .note{padding:12px}
-  .ag .pend{margin:10px}
   .ag .tp{padding:20px 16px;border-radius:24px;margin-top:32px}
   .ag .trust-sec .head{text-align:left}
   .ag .trust-sec .head .eyebrow{justify-content:flex-start}
@@ -528,7 +547,7 @@
 .ag .risk.critical{color:#7b2fb5;background:#f4ecfb}
 
 /* The 09:15 moment's buttons answer the hero's first request; once it is answered they rest. */
-.ag .pend .bt{flex-wrap:wrap;row-gap:8px}
+.ag .ap-bar{flex-wrap:wrap;row-gap:8px}
 .ag .bt-a{margin-left:auto;display:flex;gap:8px}
 .ag .b:disabled{opacity:.45;cursor:default;box-shadow:inset 0 0 0 1px var(--line)}
 .ag .b-pri:disabled{background:var(--pri);box-shadow:none}

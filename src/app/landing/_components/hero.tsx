@@ -100,20 +100,8 @@ const WHY = [
   },
 ]
 
-const VIA = [
-  <>
-    <Brand mark={si_whatsapp} />
-    WhatsApp
-  </>,
-  <>
-    <Brand mark={si_github} />
-    GitHub
-  </>,
-  <>
-    <Icon name="lock" />
-    Credentials
-  </>,
-]
+/** Which team the employee works for, and when it asked. The channel is already plain from the preview. */
+const TEAM = ["Support team", "Engineering", "Operations"]
 
 function RequestCard({ i, pos, card }: { i: number; pos: string; card: CardState }) {
   const r = REQUESTS[i]
@@ -146,7 +134,16 @@ function RequestCard({ i, pos, card }: { i: number; pos: string; card: CardState
         </span>
         <div className="who">
           <b>{emp.name}</b>
-          <small className="via">{VIA[i]}</small>
+          <small>
+            {TEAM[i]}
+            <span className="sep">·</span>
+            <time className="tn">{r.time}</time>
+          </small>
+        </div>
+        <div className="req-r">
+          <span className={`pill ${card.status === "ok" ? "ok" : card.status === "no" ? "no" : "wait"}`}>
+            {card.status === "ok" ? "Approved" : card.status === "no" ? "Rejected" : "Waiting"}
+          </span>
         </div>
       </div>
       <h3>{r.title}</h3>

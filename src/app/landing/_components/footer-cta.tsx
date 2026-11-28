@@ -27,7 +27,7 @@ export function FooterCta() {
     <section aria-labelledby="footer-cta-title" className="yt">
       <div className="yt-in">
         <h2 id="footer-cta-title" data-reveal>
-          Your turn.
+          Your turn to say yes.
         </h2>
         <article className={`yreq${ok ? " ok" : ""}`} data-reveal style={{ "--i": 1 } as React.CSSProperties} aria-label="Approval request for you">
           <div className="req-h">

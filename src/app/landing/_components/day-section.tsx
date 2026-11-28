@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react"
 
 import { WORKSPACE_FILE_ROLES } from "../claims"
-import { si_gmail } from "./brand-paths"
-import { Brand, Icon } from "./icons"
+import { si_gmail, si_whatsapp } from "./brand-paths"
+import { Brand, DoubleTick, Icon } from "./icons"
 import { decide, useStory } from "./story"
 
 /**
@@ -28,51 +28,74 @@ const TICKETS = [
   { n: "#4824", t: "Card charged twice", tag: "Billing", at: "08:58" },
 ]
 
-/** The console's "Pending approvals" row for the 09:15 request; its buttons answer the hero's first card. */
+/**
+ * The customer's WhatsApp thread at 09:15: the agent's reply sits there as a
+ * draft, not sent, until you answer (the same request as the hero's first
+ * card, so either set of buttons answers both). Approved, it goes out with
+ * WhatsApp's blue ticks; rejected, it never leaves.
+ */
 function PendingApproval() {
   const { cur, cards, decisions } = useStory()
   const live = cur === 0 && (cards[0].status === "wait" || cards[0].status === "rejecting")
-  // Your latest answer to it, if any.
+  // Your latest answer to it, if any; until then the day shows how it went (approved at 09:21).
   const last = decisions.findLast((d) => d.req === 0)
+  const state = live && !last ? "wait" : !last || last.ok ? "ok" : "no"
+  const at = last ? last.at.slice(0, 5) : "09:21"
   return (
     <>
       <div className="snip-h">
-        <Icon name="shield" />
-        Pending approvals
+        <Brand mark={si_whatsapp} className="wa-ic" />
+        Ticket #4821
       </div>
-      <div className="pend">
-        <div className="pend-h">
-          <div>
-            <b>Send this reply to a customer?</b>
-            <p>Refund approved, back to the card within 5–7 working days.</p>
-          </div>
-          <time className="tn">09:15</time>
+      <div className={`wa ap ${state}`}>
+        <div className="wa-in">
+          My order arrived damaged. Can I get my money back?
+          <span className="wa-t">09:12</span>
         </div>
-        <div className="bt">
+        <div className="wa-b">
+          Hi, your refund is approved. It goes back to your card within 5–7 working days. Sorry for the trouble.
+          <span className="wa-t">
+            {state === "ok" ? (
+              <>
+                {at}
+                <DoubleTick className="tick-ok" />
+              </>
+            ) : state === "no" ? (
+              "Not sent"
+            ) : (
+              <>
+                <Icon name="clock" />
+                Draft
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+      {state === "wait" ? (
+        <div className="ap-bar">
+          <span className="ap-q">Send this reply?</span>
           <span className="bt-a">
-            <button type="button" className="b sm b-gh" disabled={!live} onClick={() => decide(0, false)}>
+            <button type="button" className="b sm b-gh" onClick={() => decide(0, false)}>
               <Icon name="x" />
               Reject
             </button>
-            <button type="button" className="b sm b-pri" disabled={!live} onClick={() => decide(0, true)}>
+            <button type="button" className="b sm b-pri" onClick={() => decide(0, true)}>
               <Icon name="check" />
               Approve
             </button>
           </span>
         </div>
-      </div>
-      {/* Until you answer, the day shows how it went; then it shows your answer. */}
-      {!last || last.ok ? (
+      ) : state === "ok" ? (
         <div className="res">
           <Icon name="check" />
-          Approved by you at {last ? last.at.slice(0, 5) : "09:21"}
-          <span>· reply sent on WhatsApp</span>
+          Approved by you at {at}
+          <span>· sent</span>
         </div>
       ) : (
         <div className="res no">
           <Icon name="x" />
-          Rejected by you at {last.at.slice(0, 5)}
-          <span>· it did not send the reply</span>
+          Rejected by you at {at}
+          <span>· the reply was not sent</span>
         </div>
       )}
     </>
@@ -332,30 +355,20 @@ const mins = (t: string) => {
 const pct = (m: number) => ((m - DAY_FROM) / DAY_LEN) * 100
 
 /**
- * Lay the events out the way calendars do: events that overlap share the
- * width side by side, each in the first column that is free at its start.
+ * Every event is a one-line chip at its start time. The agent's actions take
+ * minutes, so a busy stretch (the four in the first quarter hour) would
+ * squeeze into side-by-side slivers; instead a chip that would overlap the
+ * one before slides just below it, the way a phone calendar lists short
+ * events. Done in CSS (the hour height depends on the screen): each top is
+ * max(its own time, the chip above + one chip).
  */
-const EVENTS = (() => {
-  const ev = DAY.map((d, i) => ({ i, a: mins(d.t), b: mins(d.t) + d.d, col: 0, cols: 1 }))
-  let group: typeof ev = []
-  let end = -1
-  const close = () => {
-    const n = Math.max(...group.map((e) => e.col)) + 1
-    group.forEach((e) => (e.cols = n))
-  }
-  for (const e of ev) {
-    if (group.length && e.a >= end) {
-      close()
-      group = []
-    }
-    const taken = group.filter((g) => g.b > e.a).map((g) => g.col)
-    while (taken.includes(e.col)) e.col++
-    group.push(e)
-    end = Math.max(end, e.b)
-  }
-  if (group.length) close()
-  return ev
-})()
+const CHIP = 22
+const GAP = 3
+const TOPS = DAY.reduce<string[]>((acc, d, i) => {
+  const own = `calc(var(--hh) * ${(mins(d.t) - DAY_FROM) / 60})`
+  acc.push(i === 0 ? own : `max(${own}, calc(${acc[i - 1]} + ${CHIP + GAP}px))`)
+  return acc
+}, [])
 
 /** Shift hours: before 09:00 and after 17:30 the calendar is shaded, like time outside working hours. */
 const SHIFT = { from: mins(DAY[0].t), to: mins(DAY[DAY.length - 1].t) }
@@ -377,8 +390,7 @@ function DayCalendar({ on, jump }: { on: number; jump: (i: number) => void }) {
         ))}
         <div className="cal-off" style={{ top: 0, height: `${pct(SHIFT.from)}%` }} aria-hidden="true" />
         <div className="cal-off" style={{ top: `${pct(SHIFT.to)}%`, bottom: 0 }} aria-hidden="true" />
-        {EVENTS.map(({ i, a, b, col, cols }) => {
-          const d = DAY[i]
+        {DAY.map((d, i) => {
           const ask = i === askAt
           const no = ask && rejected
           const outcome = ask ? (no ? `rejected by you at ${last!.at.slice(0, 5)}` : `approved${last ? " by you" : ""} at ${last ? last.at.slice(0, 5) : "09:21"}`) : ""
@@ -387,13 +399,8 @@ function DayCalendar({ on, jump }: { on: number; jump: (i: number) => void }) {
             <button
               key={d.t}
               type="button"
-              className={`ev k-${d.k} ${state}${no ? " no" : ""}${b - a < 40 || cols === 1 ? " one" : ""}`}
-              style={{
-                top: `${pct(a)}%`,
-                height: `${((b - a) / DAY_LEN) * 100}%`,
-                left: `calc(${(col / cols) * 100}% + 1px)`,
-                width: `calc(${100 / cols}% - 3px)`,
-              }}
+              className={`ev k-${d.k} ${state}${no ? " no" : ""}`}
+              style={{ top: TOPS[i], height: CHIP }}
               aria-label={`${d.t}, ${d.h}${outcome ? ` It was ${outcome}.` : ""}`}
               aria-current={i === on ? "step" : undefined}
               onClick={() => jump(i)}
@@ -406,8 +413,9 @@ function DayCalendar({ on, jump }: { on: number; jump: (i: number) => void }) {
             </button>
           )
         })}
-        <div className="cal-now" style={{ top: `${pct(mins(DAY[on].t))}%` }} aria-hidden="true">
+        <div className="cal-now" style={{ top: `calc(${TOPS[on]} - 1px)` }} aria-hidden="true">
           <i />
+          <b>{DAY[on].t}</b>
         </div>
       </div>
       <div className="legend" aria-hidden="true">
@@ -433,17 +441,54 @@ export function DaySection() {
   const listRef = useRef<HTMLOListElement>(null)
   const sideRef = useRef<HTMLElement>(null)
 
-  // The moment crossing the middle of the screen is the current one.
+  // A line fills down the rail as the page scrolls, up to the middle of the
+  // screen; a moment lights up when the line reaches its dot, so nothing
+  // switches on by itself. Scroll-driven, so it also holds still when the
+  // page does.
+  const wrapRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const items = [...(listRef.current?.querySelectorAll<HTMLElement>(".mo") ?? [])]
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) setOn(Number((e.target as HTMLElement).dataset.i))
-      },
-      { rootMargin: "-48% 0px -48% 0px" }
-    )
-    items.forEach((m) => io.observe(m))
-    return () => io.disconnect()
+    const wrap = wrapRef.current
+    const list = listRef.current
+    if (!wrap || !list) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const dots = [...list.querySelectorAll<HTMLElement>(".mo-rail i")]
+      if (!dots.length) return
+      const W = wrap.getBoundingClientRect()
+      const ys = dots.map((d) => {
+        const r = d.getBoundingClientRect()
+        return r.top + r.height / 2 - W.top
+      })
+      const d0 = dots[0].getBoundingClientRect()
+      const first = ys[0]
+      const last = ys[ys.length - 1]
+      const y = window.innerHeight / 2 - W.top
+      const fill = Math.min(Math.max(y - first, 0), last - first)
+      wrap.style.setProperty("--x", `${d0.left + d0.width / 2 - W.left}px`)
+      wrap.style.setProperty("--y0", `${first}px`)
+      wrap.style.setProperty("--len", `${last - first}px`)
+      wrap.style.setProperty("--fill", `${fill}px`)
+      let n = 0
+      ys.forEach((v, i) => {
+        if (v <= y + 1) n = i
+      })
+      setOn(n)
+    }
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener("scroll", queue, { passive: true })
+    window.addEventListener("resize", queue)
+    const ro = new ResizeObserver(queue)
+    ro.observe(list)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener("scroll", queue)
+      window.removeEventListener("resize", queue)
+      ro.disconnect()
+    }
   }, [])
 
   // The sticky column sits in the middle of the screen: it needs its own height for that.
@@ -473,9 +518,13 @@ export function DaySection() {
           <p className="lead">One Customer Support Agent, from 09:00 to 17:30. It works alone and stops where it should.</p>
           <DayCalendar on={on} jump={jump} />
         </aside>
+        <div className="mo-wrap" ref={wrapRef}>
+        <span className="mo-line" aria-hidden="true">
+          <i />
+        </span>
         <ol className="moments" ref={listRef}>
           {DAY.map((d, i) => (
-            <li key={d.t} className={`mo k-${d.k}${i === on ? " on" : ""}`} data-i={i}>
+            <li key={d.t} className={`mo k-${d.k}${i === on ? " on" : i < on ? " done" : ""}`} data-i={i}>
               <div className="mo-t">{d.t}</div>
               <div className="mo-rail">
                 <i />
@@ -488,6 +537,7 @@ export function DaySection() {
             </li>
           ))}
         </ol>
+        </div>
       </div>
     </section>
   )
