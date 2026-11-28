@@ -202,7 +202,7 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-6 px-5 sm:px-8">
         <div className="flex min-w-0 items-center gap-10">
           <a href="#top" aria-label="RantAI Agents home" className="flex shrink-0 items-center gap-2.5 text-foreground transition-opacity hover:opacity-75">
-            <AgentsMark className="h-7 w-auto text-[#050a30]" />
+            <AgentsMark className="h-[22px] w-auto text-[#050a30]" />
             <span className="text-[19px] font-semibold tracking-[-0.03em] whitespace-nowrap">RantAI Agents</span>
           </a>
 
