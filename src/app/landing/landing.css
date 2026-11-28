@@ -46,13 +46,12 @@
 .ag [id]{scroll-margin-top:72px}
 .ag :where(button:not(:disabled)){cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ag a{-webkit-tap-highlight-color:transparent}
-@media (prefers-reduced-motion:no-preference){
-  html:has(.ag){scroll-behavior:smooth}
-}
-/* Mouse and trackpad: no elastic bounce past the ends of the page, so the
-   footer's overscroll reveal (footer-motion.tsx) is the only thing that moves
-   and the sticky bar never gets dragged off screen. rantai.dev gets the same
-   from Lenis, which takes every wheel event. Touch keeps its native bounce. */
+/* In-page links glide through smooth-scroll.tsx (Lenis on desktop, a
+   frame-by-frame glide on phones), so no CSS scroll-behavior here: it would
+   fight Lenis. Mouse and trackpad: no elastic bounce past the ends of the
+   page either, so the footer's overscroll reveal (footer-motion.tsx) is the
+   only thing that moves and the sticky bar never gets dragged off screen.
+   Touch keeps its native bounce. */
 @media (hover:hover) and (pointer:fine){
   html:has(.ag){overscroll-behavior-y:none}
 }

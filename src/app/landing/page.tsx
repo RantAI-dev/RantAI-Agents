@@ -9,6 +9,7 @@ import { DaySection } from "./_components/day-section"
 import { TrustSection } from "./_components/trust-section"
 import { AuditSection } from "./_components/audit-section"
 import { Footer } from "./_components/footer"
+import { SmoothScroll } from "./_components/smooth-scroll"
 
 // Geist for headings and text, as on rantai.dev, so the family reads as one (OFL-1.1, self-hosted by next/font).
 const sans = Geist({ subsets: ["latin"], variable: "--font-ag-sans", display: "swap" })
@@ -51,6 +52,7 @@ export default function LandingPage() {
       <a href="#main" className="fixed top-3 left-3 z-[60] -translate-y-20 rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background transition-transform focus:translate-y-0">
         Skip to content
       </a>
+      <SmoothScroll />
       <Navbar />
       <main id="main" tabIndex={-1} className="outline-none">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />

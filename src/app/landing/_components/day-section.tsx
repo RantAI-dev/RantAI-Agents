@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { WORKSPACE_FILE_ROLES } from "../claims"
 import { si_gmail, si_whatsapp } from "./brand-paths"
 import { Brand, DoubleTick, Icon } from "./icons"
+import { smoothScrollTo } from "./smooth-scroll"
 import { decide, useStory } from "./story"
 
 /**
@@ -503,8 +504,7 @@ export function DaySection() {
   const jump = (i: number) => {
     const m = listRef.current?.querySelectorAll<HTMLElement>(".mo")[i]
     if (!m) return
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    window.scrollTo({ top: m.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2 + 40, behavior: reduce ? "auto" : "smooth" })
+    smoothScrollTo(m.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2 + 40)
   }
 
   return (

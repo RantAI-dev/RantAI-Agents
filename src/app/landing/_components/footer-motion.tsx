@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react"
 import { ArrowUp } from "lucide-react"
 
 import { useDesktopMotion } from "./hooks"
+import { scrollToTop } from "./smooth-scroll"
 
 /**
  * The family footer's motion (rantai-page `components/layout/footer-motion.tsx`,
@@ -228,9 +229,7 @@ export function BackToTop() {
     <button
       type="button"
       onClick={() => {
-        // rantai-page smooth-scroll.tsx scrollToTop(), its path without Lenis.
-        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" })
+        scrollToTop()
         document.getElementById("main")?.focus({ preventScroll: true })
       }}
       className="group inline-flex items-center gap-2 rounded-full whitespace-nowrap transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--sky) max-sm:min-h-10"
