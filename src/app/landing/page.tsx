@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { Funnel_Display, Funnel_Sans, Geist_Mono } from "next/font/google"
+import { Geist, Geist_Mono } from "next/font/google"
 import localFont from "next/font/local"
 
 import "./landing.css"
@@ -17,9 +17,8 @@ import { PricingSection } from "./_components/pricing-section"
 import { FaqSection, FAQ } from "./_components/faq-section"
 import { Footer } from "./_components/footer"
 
-// Display type for headings, its sans sibling for text (both OFL-1.1, self-hosted by next/font).
-const display = Funnel_Display({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-ag-display", display: "swap" })
-const sans = Funnel_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-ag-sans", display: "swap" })
+// Geist for headings and text, as on rantai.dev, so the family reads as one (OFL-1.1, self-hosted by next/font).
+const sans = Geist({ subsets: ["latin"], variable: "--font-ag-sans", display: "swap" })
 // Terminals and code only, so it is not preloaded ahead of the hero's text.
 const mono = Geist_Mono({ subsets: ["latin"], weight: ["400"], variable: "--font-ag-mono", display: "swap", preload: false })
 // The console mocks use the product's own font (src/app/layout.tsx).
@@ -72,7 +71,7 @@ const jsonLd = [
  */
 export default function LandingPage() {
   return (
-    <div className={`${display.variable} ${sans.variable} ${mono.variable} ${app.variable} ag relative min-h-dvh antialiased`}>
+    <div className={`${sans.variable} ${mono.variable} ${app.variable} ag relative min-h-dvh antialiased`}>
       <a href="#main" className="fixed top-3 left-3 z-[60] -translate-y-20 rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background transition-transform focus:translate-y-0">
         Skip to content
       </a>

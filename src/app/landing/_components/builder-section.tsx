@@ -3,21 +3,26 @@
 import { useState } from "react"
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   Brain,
   Check,
   Cpu,
   FileText,
   GitBranch,
+  Lock,
   MessageSquareText,
   Play,
   Plug,
+  Plus,
   Rocket,
+  RotateCw,
   Search,
   Settings,
   Shield,
   Sparkles,
   Wrench,
+  X,
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -67,7 +72,33 @@ export function BuilderSection() {
           </p>
         </div>
 
-        <div className="ag-rise font-app mt-12 overflow-hidden rounded-[20px] bg-(--app-bg) text-(--app-fg) shadow-[0_40px_80px_-40px_rgb(0_0_0/0.8),0_0_0_1px_rgb(255_255_255/0.05)]">
+        {/* A page of the web app, so it sits in Chrome, with macOS Sequoia's ~10px corners. */}
+        <div className="ag-rise font-app mt-12 overflow-hidden rounded-[10px] bg-(--app-bg) text-(--app-fg) shadow-[0_40px_80px_-40px_rgb(0_0_0/0.8),0_0_0_1px_rgb(255_255_255/0.06)]">
+          <div aria-hidden="true" className="flex h-10 items-end gap-2 bg-[#202227] pr-3 pl-4 font-sans max-sm:hidden">
+            <div className="mb-3.5 flex gap-2">
+              <span className="size-3 rounded-full bg-[#ff5f57]" />
+              <span className="size-3 rounded-full bg-[#febc2e]" />
+              <span className="size-3 rounded-full bg-[#28c840]" />
+            </div>
+            <div className="ml-3 flex h-8 w-[240px] items-center gap-2 rounded-t-[10px] bg-[#35363a] px-3 text-[12px] text-white/85">
+              <span className="truncate">Support Agent · RantAI Agents</span>
+              <X className="ml-auto size-3 text-white/50" />
+            </div>
+            <Plus className="mb-2 size-4 text-white/50" />
+          </div>
+          <div aria-hidden="true" className="flex h-10 items-center gap-3 bg-[#35363a] px-3 font-sans text-white/60">
+            <ArrowLeft className="size-4 max-sm:hidden" />
+            <ArrowRight className="size-4 opacity-35 max-sm:hidden" />
+            <RotateCw className="size-3.5 opacity-70 max-sm:hidden" />
+            <div className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-full bg-[#202124] px-3 text-[12.5px]">
+              <Lock className="size-3 shrink-0 text-white/45" />
+              <span className="truncate">
+                <span className="text-white/90">localhost:3000</span>
+                <span className="text-white/50">/dashboard/agent-builder/support-agent</span>
+              </span>
+            </div>
+            <span className="grid size-6 place-items-center rounded-full bg-[#1a6fd6] text-[10px] font-semibold text-white">Y</span>
+          </div>
           <div className="flex h-12 items-center gap-3 border-b border-(--app-border) px-4">
             <ArrowLeft aria-hidden="true" className="size-4 text-(--app-muted-fg)" />
             <span className="text-[12.5px] text-(--app-muted-fg) max-sm:hidden">Agent Builder</span>

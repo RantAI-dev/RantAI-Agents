@@ -489,7 +489,7 @@ function BrowserWindow({ c }: { c: Ctl }) {
   const emp = EMPLOYEES.find((e) => e.id === c.empId)!
   const path = c.screen === "list" ? "/dashboard/digital-employees" : `/dashboard/digital-employees/${emp.name.toLowerCase().replace(/ /g, "-")}`
   return (
-    <div className="flex h-[clamp(540px,calc(100dvh-14rem),720px)] flex-col overflow-hidden rounded-[14px] bg-[#202227] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.7),0_0_0_1px_rgb(255_255_255/0.06)]">
+    <div className="flex h-[clamp(540px,calc(100dvh-14rem),720px)] flex-col overflow-hidden rounded-[10px] bg-[#202227] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.7),0_0_0_1px_rgb(255_255_255/0.06)]">
       {/* Tab strip */}
       <div className="flex h-10 shrink-0 items-end gap-2 pr-3 pl-4">
         <div aria-hidden="true" className="mb-3.5 flex gap-2">

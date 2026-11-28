@@ -14,8 +14,10 @@ export function Hero() {
     <section id="top" aria-labelledby="hero-title" className="relative pt-16">
       <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 pt-10 pb-8 sm:pt-14 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.85fr)] lg:items-end lg:gap-16 lg:pt-16 lg:pb-10">
-          <h1 id="hero-title" className="font-display max-w-[14ch] text-balance text-[2.35rem] leading-[1.02] font-medium tracking-[-0.035em] text-foreground sm:text-[3.5rem] lg:max-w-none lg:text-[3.7rem] xl:text-[4.25rem]">
-            Digital employees that ask before they act.
+          <h1 id="hero-title" className="font-display text-balance text-[2.35rem] leading-[1.02] font-medium tracking-[-0.035em] text-foreground sm:text-[3.5rem] lg:text-[3.7rem] xl:text-[4.25rem]">
+            {/* Two lines on every width: phones get the short line. */}
+            <span className="sm:hidden">Digital employees that ask first.</span>
+            <span className="max-sm:hidden">Digital employees that ask before they act.</span>
           </h1>
           <div className="lg:pb-1.5">
             <p className="max-w-[34rem] text-pretty text-[16px] leading-relaxed text-muted-foreground sm:text-[17px]">
