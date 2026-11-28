@@ -7,8 +7,9 @@ import { AgentsMark } from "./ui"
 
 /**
  * The family footer: rantai-page `components/layout/footer.tsx`, 1:1 in
- * markup, spacing and type (by way of the Lakehouse and Claw copies), with
- * the light page's colours by role (foreground, muted) and Agents' content.
+ * markup, spacing, type and motion, straight on the page's own background
+ * as on rantai.dev, with the page's colours by role (foreground, muted,
+ * border) and Agents' content. Same component as the Claw site's footer.
  * The call to action above it is Agents' own (footer-cta.tsx).
  */
 
@@ -85,10 +86,10 @@ export function Footer() {
       <FooterReveal />
       <FooterCta />
 
-      <div className="relative overflow-clip px-6 pt-14 sm:px-10 lg:px-16 lg:pt-20">
+      <div className="relative overflow-hidden px-6 pt-14 sm:px-10 lg:px-16 lg:pt-20">
         <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-20">
           <div data-reveal className="max-w-sm">
-            <a href="#top" aria-label="RantAI Agents, back to the top" className="inline-flex items-center gap-2.5 text-foreground transition-opacity hover:opacity-75 max-sm:-my-1.5 max-sm:min-h-10">
+            <a href="#top" aria-label="RantAI Agents, back to the top" className="inline-flex items-center gap-2.5 text-foreground transition-opacity hover:opacity-75">
               <AgentsMark className="h-7 w-auto text-[#050a30]" />
               <span className="text-[19px] font-semibold tracking-[-0.03em]">RantAI Agents</span>
             </a>
@@ -96,7 +97,7 @@ export function Footer() {
             <ul className="mt-5 -ml-2 flex items-center gap-1">
               {SOCIALS.map((s) => (
                 <li key={s.id}>
-                  <a href={s.href} aria-label={s.label} target="_blank" rel="noopener noreferrer" className="grid size-9 place-items-center rounded-full text-foreground/55 transition-colors hover:bg-foreground/5 hover:text-foreground max-sm:size-10">
+                  <a href={s.href} aria-label={s.label} target="_blank" rel="noopener noreferrer" className="grid size-9 place-items-center rounded-full text-foreground/55 transition-colors hover:bg-foreground/5 hover:text-foreground">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
                       <path d={SOCIAL_PATHS[s.id]} />
                     </svg>
@@ -104,16 +105,16 @@ export function Footer() {
                 </li>
               ))}
               <li>
-                <a href={`mailto:${CONTACT_EMAIL}`} aria-label={`Email ${CONTACT_EMAIL}`} className="grid size-9 place-items-center rounded-full text-foreground/55 transition-colors hover:bg-foreground/5 hover:text-foreground max-sm:size-10">
+                <a href={`mailto:${CONTACT_EMAIL}`} aria-label={`Email ${CONTACT_EMAIL}`} className="grid size-9 place-items-center rounded-full text-foreground/55 transition-colors hover:bg-foreground/5 hover:text-foreground">
                   <Mail aria-hidden="true" className="size-[17px]" />
                 </a>
               </li>
             </ul>
           </div>
 
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-9 sm:grid-cols-3 sm:gap-x-10 sm:gap-y-10 lg:gap-x-16">
+          <nav aria-label="Footer" className="grid gap-y-9 sm:grid-cols-3 sm:gap-x-10 sm:gap-y-10 lg:gap-x-16">
             {columns.map((column, i) => (
-              <div key={column.title} data-reveal style={{ "--i": i + 1 } as React.CSSProperties} className={i === 2 ? "max-sm:col-span-2" : undefined}>
+              <div key={column.title} data-reveal style={{ "--i": i + 1 } as React.CSSProperties}>
                 <p className="text-sm font-medium text-foreground">{column.title}</p>
                 <ul className="mt-2 sm:mt-4 sm:space-y-3">
                   {column.links.map((link) => (
@@ -126,7 +127,7 @@ export function Footer() {
                       >
                         {link.logo && <span className="mr-1 inline-flex w-5 shrink-0 justify-center">{link.logo}</span>}
                         {link.label}
-                        {link.current && <span className="ml-1.5 rounded-[5px] bg-(--blubg) px-1.5 py-0.5 text-[11px] leading-4 font-medium text-(--link) max-sm:text-[12px]">This site</span>}
+                        {link.current && <span className="ml-1 rounded-full bg-(--sky)/15 px-2 py-0.5 text-[11px] leading-4 font-medium text-(--link) max-sm:text-[12px]">This site</span>}
                         {link.external && (
                           <ArrowUpRight aria-hidden="true" className="size-3.5 opacity-50 transition-[translate,opacity] duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none" />
                         )}
@@ -153,7 +154,7 @@ export function Footer() {
           </div>
         </div>
 
-        <FooterWordmark text="Agents" className="mt-4 mb-[-0.2em] text-[clamp(5.5rem,22vw,20rem)] leading-[0.85] font-semibold tracking-[-0.06em]" />
+        <FooterWordmark text="Agents" className="mt-4 mb-[-0.2em] text-[clamp(6rem,24vw,22rem)] leading-[0.85] font-semibold tracking-[-0.06em]" />
       </div>
     </footer>
   )

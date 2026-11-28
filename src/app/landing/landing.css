@@ -49,6 +49,13 @@
 @media (prefers-reduced-motion:no-preference){
   html:has(.ag){scroll-behavior:smooth}
 }
+/* Mouse and trackpad: no elastic bounce past the ends of the page, so the
+   footer's overscroll reveal (footer-motion.tsx) is the only thing that moves
+   and the sticky bar never gets dragged off screen. rantai.dev gets the same
+   from Lenis, which takes every wheel event. Touch keeps its native bounce. */
+@media (hover:hover) and (pointer:fine){
+  html:has(.ag){overscroll-behavior-y:none}
+}
 
 .ag .tn{font-variant-numeric:tabular-nums}
 .ag svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -337,39 +344,77 @@
 .ag .trust-sec .head{text-align:center;max-width:720px;margin:0 auto}
 .ag .trust-sec .head .eyebrow{justify-content:center}
 .ag .trust-sec .head .lead{max-width:640px;margin-left:auto;margin-right:auto;text-wrap:balance}
+/* Trust card. Columns in Notion Calendar's colours: blue runs on its own, orange asks you first. */
+.ag .trust-sec{--run:#2b9fe0;--run-fg:#1b628b;--run-bg:#ddf0fb;--ask:#f07a2e;--ask-fg:#954c1d;--ask-bg:#fde8da}
 .ag .tp{margin-top:48px;background:var(--card);border-radius:28px;padding:32px}
-.ag .tp-top{display:flex;align-items:flex-end;gap:24px}
+.ag .tp-top{display:flex;align-items:center;gap:24px}
 .ag .tp-top .who b{font-size:15px}
-.ag .score{margin-left:auto;display:flex;align-items:center;gap:14px;flex:none}
-.ag .score .num{font-size:48px;line-height:.9;font-weight:500;letter-spacing:-.04em;width:3.1ch;flex:none;text-align:right}
-.ag .score .lv{display:flex;flex-direction:column;gap:4px;align-items:flex-start;width:236px;flex:none}
-.ag .score .lv b,.ag .score .lv span{white-space:nowrap}
-.ag .score .lv b{font-size:15px;font-weight:500}
-.ag .score .lv span{font-size:13px;color:var(--mut)}
-.ag .track{position:relative;height:68px;margin:32px 12px 0}
-.ag .track .rail,.ag .track .fill{position:absolute;left:0;top:11px;height:6px;border-radius:3px}
-.ag .track .rail{right:0;background:#dde2e3}
-.ag .track .fill{background:var(--pri)}
-.ag .track .stop{position:absolute;top:30px;display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--mut);white-space:nowrap;padding:4px 6px;margin-left:-6px;border-radius:8px;transition:color .2s,background-color .2s;text-align:left}
-.ag .track .stop:hover{color:var(--fg);background:rgb(9 11 12/.04)}
-.ag .track .stop b{font-weight:500;color:var(--fg);font-size:13px}
-.ag .track .stop.on b{color:var(--link)}
-.ag .track .stop:before{content:"";position:absolute;left:5px;top:-17px;width:2px;height:6px;border-radius:1px;background:#c6ced0}
-.ag .track .stop:first-of-type:before{display:none}
-.ag .thumb{position:absolute;top:2px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgb(9 11 12/.08),0 2px 6px rgb(9 11 12/.16);pointer-events:none;transition:box-shadow .2s var(--ease),transform .2s var(--ease)}
-.ag .track:hover .thumb{transform:scale(1.08)}
-.ag .track input{position:absolute;left:-12px;right:-12px;top:0;width:calc(100% + 24px);height:28px;opacity:0;cursor:ew-resize;margin:0}
-.ag .track input:focus-visible+.thumb{box-shadow:0 0 0 1px rgb(9 11 12/.08),0 2px 6px rgb(9 11 12/.16),0 0 0 4px rgb(26 111 214/.35)}
-.ag .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:28px}
-.ag .col{background:#fff;border-radius:20px;padding:8px}
-.ag .col h4{display:flex;align-items:center;gap:8px;padding:12px 12px 10px;font-size:14px;font-weight:500}
-.ag .col h4 i{width:8px;height:8px;border-radius:50%;background:var(--c)}
-.ag .col h4 span{margin-left:auto;font-weight:400;color:var(--mut);font-size:13px}
-.ag .trow{display:flex;align-items:center;gap:12px;height:48px;padding:0 12px;border-radius:12px;font-size:14px;color:var(--fg2);transition:background-color .16s}
-.ag .trow:hover{background:var(--card2)}
-.ag .trow .w{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}
-.ag .empty{display:flex;align-items:center;gap:10px;height:48px;padding:0 12px;font-size:14px;color:var(--mut)}
-.ag .empty svg.ic{width:15px;height:15px}
+/* The number and the level share one centre line. The number has a slot as wide as "100", the level a fixed column, so nothing moves sideways. */
+.ag .ts-score{margin-left:auto;display:flex;align-items:center;gap:16px;flex:none}
+.ag .ts-num{font-size:52px;line-height:1;font-weight:500;letter-spacing:-.045em;width:3ch;flex:none;text-align:right}
+.ag .ts-lv{display:flex;flex-direction:column;justify-content:center;gap:3px;width:252px;flex:none;overflow:hidden}
+.ag .ts-lv>*{white-space:nowrap}
+.ag .ts-lv b{display:flex;align-items:center;gap:8px;font-size:15px;line-height:22px;font-weight:500}
+.ag .ts-code{display:inline-grid;place-items:center;height:22px;padding:0 7px;border-radius:7px;background:var(--run-bg);color:var(--run-fg);font-size:12px;font-weight:600}
+.ag .ts-lv>span{font-size:13px;line-height:18px;color:var(--mut)}
+@keyframes ag-ts-in{from{opacity:0;transform:translateY(7px)}}
+@media (prefers-reduced-motion:no-preference){
+  .ag .ts-lv>*{animation:ag-ts-in .32s var(--ease) both}
+  .ag .ts-lv>span{animation-delay:.04s}
+  .ag .ts-empty{animation:ag-ts-in .3s var(--ease) .18s both}
+}
+/* The slider: a rail notched at each level, a fill in the "on its own" blue, and a thumb with a soft halo. */
+.ag .ts-slider{margin:36px 14px 0}
+.ag .ts-track{position:relative;height:28px}
+.ag .ts-rail{position:absolute;left:0;right:0;top:10px;height:8px;border-radius:4px;background:#dfe4e5;overflow:hidden}
+.ag .ts-fill{position:absolute;left:0;top:0;bottom:0;background:var(--run)}
+.ag .ts-notch{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--card)}
+.ag .ts-thumb{position:absolute;z-index:1;top:0;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgb(9 11 12/.06),0 1px 2px rgb(9 11 12/.14),0 6px 14px -4px rgb(9 11 12/.22);pointer-events:none;transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
+.ag .ts-thumb:before{content:"";position:absolute;z-index:-1;inset:-8px;border-radius:50%;background:rgb(43 159 224/.16);opacity:0;transform:scale(.6);transition:transform .25s var(--ease),opacity .2s var(--ease)}
+.ag .ts-thumb:after{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--run);transition:transform .2s var(--ease)}
+.ag .ts-track:hover .ts-thumb:before{opacity:1;transform:none}
+.ag .ts-track:has(input:active) .ts-thumb{transform:scale(1.08);box-shadow:0 0 0 .5px rgb(9 11 12/.06),0 2px 4px rgb(9 11 12/.14),0 10px 22px -6px rgb(9 11 12/.28)}
+.ag .ts-track:has(input:active) .ts-thumb:before{opacity:1;transform:scale(1.2)}
+.ag .ts-track:has(input:active) .ts-thumb:after{transform:scale(.8)}
+.ag .ts-track:has(input:focus-visible) .ts-thumb{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--pri),0 6px 14px -4px rgb(9 11 12/.22)}
+.ag .ts-track[data-glide] .ts-fill{transition:width .5s var(--ease)}
+.ag .ts-track[data-glide] .ts-thumb{transition:left .5s var(--ease),transform .2s var(--ease),box-shadow .2s var(--ease)}
+/* The native range stays for keyboard, touch and screen readers; its thumb is sized like the drawn one so the two line up exactly. */
+.ag .ts-track input{position:absolute;left:-14px;top:0;width:calc(100% + 28px);height:28px;margin:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.ag .ts-track input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:28px;height:28px;border-radius:50%;cursor:grab}
+.ag .ts-track input::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;cursor:grab}
+.ag .ts-track input:active::-webkit-slider-thumb{cursor:grabbing}
+.ag .ts-stops{position:relative;height:46px;margin-top:10px}
+.ag .ts-stop{position:absolute;top:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:5px 8px;margin-left:-8px;border-radius:9px;font-size:13px;line-height:16px;color:var(--mut);white-space:nowrap;text-align:left;transition:color .2s var(--ease),background-color .2s var(--ease),transform .16s var(--ease)}
+.ag .ts-stop:hover{background:rgb(9 11 12/.045);color:var(--fg2)}
+.ag .ts-stop:active{transform:scale(.97)}
+.ag .ts-stop b{font-size:13px;font-weight:600;color:var(--fg2);transition:color .2s var(--ease)}
+.ag .ts-stop.past b{color:var(--run-fg)}
+.ag .ts-stop.on,.ag .ts-stop.on:hover{background:var(--run-bg);color:var(--run-fg)}
+/* The two columns. Rows that change column fly across (trust-section.tsx); the lists animate their height. */
+.ag .ts-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
+.ag .ts-col{background:#fff;border-radius:20px;padding:8px}
+.ag .ts-col.k-run{--cbg:var(--run-bg);--cfg:var(--run-fg)}
+.ag .ts-col.k-ask{--cbg:var(--ask-bg);--cfg:var(--ask-fg)}
+.ag .ts-col h4{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 12px;font-size:14px;font-weight:500;white-space:nowrap}
+.ag .ts-col h4 i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.ag .ts-col h4 span{margin-left:auto;min-width:4.4ch;text-align:right;font-weight:400;color:var(--mut);font-size:13px}
+.ag .ts-list{display:flex;flex-direction:column;gap:2px}
+.ag .ts-row{position:relative;display:flex;align-items:center;gap:12px;height:48px;padding:0 8px;border-radius:12px;font-size:14px;background:#fff;transition:background-color .16s var(--ease)}
+.ag .ts-row:hover{background:var(--card2)}
+.ag .ts-row .w{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}
+.ag .ts-ic{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;flex:none;background:var(--cbg);color:var(--cfg)}
+.ag .ts-ic svg.ic{width:16px;height:16px}
+.ag .ts-rk{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:7px;flex:none;background:var(--card2);color:var(--mut);font-size:12px;font-weight:500}
+.ag .ts-rk i{display:flex;align-items:flex-end;gap:1.5px;height:10px}
+.ag .ts-rk u{display:block;width:3px;border-radius:1px;background:currentColor;opacity:.25}
+.ag .ts-rk u:nth-child(1){height:4px}
+.ag .ts-rk u:nth-child(2){height:7px}
+.ag .ts-rk u:nth-child(3){height:10px}
+.ag .ts-rk[data-r="low"] u:nth-child(1),.ag .ts-rk[data-r="medium"] u:nth-child(-n+2),.ag .ts-rk[data-r="high"] u{opacity:1}
+.ag .ts-row:hover .ts-rk{background:#fff}
+.ag .ts-empty{display:flex;align-items:center;gap:10px;height:48px;padding:0 12px;font-size:14px;color:var(--mut);white-space:nowrap}
+.ag .ts-empty svg.ic{width:15px;height:15px}
 .ag .au-head{display:flex;align-items:flex-end;justify-content:space-between;gap:32px}
 .ag .au-head .lead{max-width:520px}
 .ag .segc{position:relative;display:flex;padding:3px;border-radius:999px;background:rgb(9 11 12/.06)}
@@ -506,17 +551,16 @@
   .ag .trust-sec .head{text-align:left}
   .ag .trust-sec .head .eyebrow{justify-content:flex-start}
   .ag .trust-sec .head .lead{margin-left:0}
-  .ag .tp-top{flex-direction:column;align-items:flex-start;gap:20px}
-  .ag .score{margin-left:0}
+  .ag .tp-top{flex-direction:column;align-items:stretch;gap:18px}
   /* On a phone the level reads first and the number holds the right edge: neither moves while dragging. */
-  .ag .score{width:100%;align-items:center}
-  .ag .score .num{font-size:40px;order:1}
-  .ag .score .lv{width:auto;flex:1;min-width:0}
-  .ag .score .lv span{white-space:normal;min-height:2.5em;line-height:1.25}
-  .ag .track{margin:24px 6px 0;height:52px}
-  .ag .track .stop{font-size:0;gap:0}
-  .ag .track .stop span{display:none}
-  .ag .cols{grid-template-columns:minmax(0,1fr);gap:8px;margin-top:20px}
+  .ag .ts-score{margin-left:0;width:100%}
+  .ag .ts-num{font-size:44px;order:1}
+  .ag .ts-lv{width:auto;flex:1;min-width:0}
+  .ag .ts-lv>span{font-size:12.5px}
+  .ag .ts-slider{margin:24px 14px 0}
+  .ag .ts-stops{height:30px;margin-top:8px}
+  .ag .ts-stop>span{display:none}
+  .ag .ts-cols{grid-template-columns:minmax(0,1fr);gap:8px;margin-top:14px}
   .ag .au-head{flex-direction:column;align-items:stretch;gap:20px}
   .ag .segc button{flex:1;padding:0 8px}
   .ag .tbl{margin-top:20px}
@@ -566,17 +610,31 @@
   .ag .bt-a .b{flex:1;height:40px}
 }
 
-/* The phone menu sheet. */
-.ag-sheet[open]{display:flex;animation:ag-sheet-in 280ms cubic-bezier(.22,1,.36,1) both}
-@keyframes ag-sheet-in{from{transform:translateX(100%)}to{transform:none}}
+/* The phone menu sheet: rantai.dev's Radix sheet (fade + 2.5rem slide from
+   the right, 200 ms ease-in-out, both ways; overlay black/10 with a 4 px
+   blur, 100 ms) on a native <dialog>. Same as the Claw site. */
+.fam-sheet{display:none}
+.fam-sheet[open]{display:flex;animation:fam-sheet-in 200ms ease-in-out}
+.fam-sheet[data-closing]{animation:fam-sheet-out 200ms ease-in-out forwards}
+.fam-sheet::backdrop{background:rgb(0 0 0/.1);animation:fam-fade-in 100ms ease-in-out}
+@supports (backdrop-filter:blur(4px)){.fam-sheet::backdrop{backdrop-filter:blur(4px)}}
+.fam-sheet[data-closing]::backdrop{animation:fam-fade-out 100ms ease-in-out forwards}
+@keyframes fam-sheet-in{from{opacity:0;transform:translateX(2.5rem)}}
+@keyframes fam-sheet-out{to{opacity:0;transform:translateX(2.5rem)}}
+@keyframes fam-fade-in{from{opacity:0}}
+@keyframes fam-fade-out{to{opacity:0}}
 
-/* Footer reveal (footer-motion.tsx): only pieces the script arms can hide. */
-.ag [data-reveal][data-armed]{opacity:0;transform:translateY(24px);transition:opacity 800ms cubic-bezier(.22,1,.36,1),transform 800ms cubic-bezier(.22,1,.36,1);transition-delay:calc(var(--i,0) * 80ms)}
-.ag [data-reveal="letter"][data-armed]{transform:translateY(45%);transition-duration:1100ms;transition-delay:calc(var(--i,0) * 60ms)}
-.ag [data-reveal][data-armed][data-shown]{opacity:1;transform:none}
+/* Footer reveal (footer-motion.tsx), rantai.dev's timings: pieces rise 24 px
+   out of a 6 px blur (no blur below md), 800 ms, 80 ms apart; the wordmark's
+   letters rise 45 % together, 1100 ms, 60 ms apart. Only armed pieces hide. */
+.ag footer [data-reveal]{transition:opacity 800ms cubic-bezier(.22,1,.36,1),transform 800ms cubic-bezier(.22,1,.36,1),filter 800ms cubic-bezier(.22,1,.36,1);transition-delay:calc(var(--i,0) * 80ms)}
+.ag footer [data-reveal="letter"]{transition-duration:1100ms;transition-delay:calc(var(--i,0) * 60ms)}
+.ag footer [data-reveal][data-armed]:not([data-shown]){opacity:0;transform:translateY(24px);filter:blur(6px)}
+.ag footer [data-reveal="letter"][data-armed]:not([data-shown]){transform:translateY(45%);filter:none}
+@media (max-width:767px){.ag footer [data-reveal][data-armed]:not([data-shown]){filter:none}}
 
 /* Less motion: every state is final, nothing moves on its own. */
 @media (prefers-reduced-motion:reduce){
-  .ag *,.ag *:before,.ag *:after,.ag-sheet[open]{animation:none!important;transition:none!important}
-  .ag [data-reveal][data-armed]{opacity:1;transform:none}
+  .ag *,.ag *:before,.ag *:after,.fam-sheet[open],.fam-sheet::backdrop{animation:none!important;transition:none!important}
+  .ag footer [data-reveal][data-armed]:not([data-shown]){opacity:1;transform:none;filter:none}
 }

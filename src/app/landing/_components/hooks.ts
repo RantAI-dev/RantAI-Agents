@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 /** Copy text with a "copied" state that resets, and a fallback for old browsers. */
 export function useCopy() {
@@ -32,4 +32,23 @@ export function useCopy() {
     timer.current = setTimeout(() => setState("idle"), 2000)
   }, [])
   return { state, copy }
+}
+
+const DESKTOP_MOTION =
+  "(min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)"
+
+/**
+ * rantai-page `hooks/use-desktop-motion.ts`: enhanced scrolling (the footer's
+ * overscroll reveal) is for mouse/trackpad desktops; touch keeps native inertia.
+ */
+export function useDesktopMotion() {
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      const media = window.matchMedia(DESKTOP_MOTION)
+      media.addEventListener("change", onStoreChange)
+      return () => media.removeEventListener("change", onStoreChange)
+    },
+    () => window.matchMedia(DESKTOP_MOTION).matches,
+    () => false
+  )
 }
