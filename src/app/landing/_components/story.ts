@@ -34,7 +34,7 @@ export const REQUESTS: Request[] = [
   { emp: "ana", time: "09:18", title: "Use the database credentials?", tool: "request_credentials", done: "credentials shared" },
 ]
 
-export const REJECT_REASONS = ["Wrong details", "A person should do it", "Not now"] as const
+export const REJECT_REASONS = ["Wrong details", "Needs a person", "Not now"] as const
 
 export type CardState = { status: "wait" | "rejecting" | "ok" | "no"; reason?: string; from?: number; to?: number }
 export type Decision = { n: number; req: number; ok: boolean; reason?: string; at: string; from: number; to: number }

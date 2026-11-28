@@ -18,7 +18,7 @@ import { decide, useStory } from "./story"
 
 type Kind = "sys" | "run" | "ask" | "hand"
 /** `s` is the calendar event's short title, `d` its length in minutes (long enough to read). */
-type Moment = { t: string; k: Kind; h: string; s: string; d: number; m: React.ReactNode; ui: React.ReactNode }
+type Moment = { t: string; e: string; k: Kind; h: string; s: string; d: number; m: React.ReactNode; ui: React.ReactNode }
 
 const Sep = () => <span className="sep">·</span>
 
@@ -51,7 +51,7 @@ function PendingApproval() {
       <div className={`wa ap ${state}`}>
         <div className="wa-in">
           My order arrived damaged. Can I get my money back?
-          <span className="wa-t">09:12</span>
+          <span className="wa-t">08:41</span>
         </div>
         <div className="wa-b">
           Hi, your refund is approved. It goes back to your card within 5–7 working days. Sorry for the trouble.
@@ -106,6 +106,7 @@ function PendingApproval() {
 const DAY: Moment[] = [
   {
     t: "09:00",
+    e: "09:01",
     k: "sys",
     h: "Started its shift.",
     s: "Starts shift",
@@ -140,6 +141,7 @@ const DAY: Moment[] = [
   },
   {
     t: "09:02",
+    e: "09:05",
     k: "run",
     h: "Read 14 new tickets.",
     s: "Reads tickets",
@@ -170,6 +172,7 @@ const DAY: Moment[] = [
   },
   {
     t: "09:06",
+    e: "09:14",
     k: "run",
     h: "Found the answer in your own files.",
     s: "Finds answer",
@@ -210,6 +213,7 @@ const DAY: Moment[] = [
   },
   {
     t: "09:15",
+    e: "09:21",
     k: "ask",
     h: "Asked you before replying to a customer.",
     s: "Asks to reply",
@@ -225,6 +229,7 @@ const DAY: Moment[] = [
   },
   {
     t: "11:20",
+    e: "11:23",
     k: "hand",
     h: "Handed an upset customer to a person.",
     s: "Hands off to a person",
@@ -253,6 +258,7 @@ const DAY: Moment[] = [
   },
   {
     t: "14:30",
+    e: "14:34",
     k: "ask",
     h: "Asked to save a note for the team.",
     s: "Asks to save a note",
@@ -284,6 +290,7 @@ const DAY: Moment[] = [
   },
   {
     t: "17:30",
+    e: "17:31",
     k: "sys",
     h: "Finished the day. All of it is logged.",
     s: "Ends the day",
@@ -356,8 +363,9 @@ const mins = (t: string) => {
 const pct = (m: number) => ((m - DAY_FROM) / DAY_LEN) * 100
 
 /**
- * Every event is a one-line chip at its start time. The agent's actions take
- * minutes, so a busy stretch (the four in the first quarter hour) would
+ * Every event is a one-line chip at its start time, labelled with its start
+ * and end. The agent's actions take minutes (the longest stretches are the
+ * waits for your answer), so a busy stretch (the four in the first quarter hour) would
  * squeeze into side-by-side slivers; instead a chip that would overlap the
  * one before slides just below it, the way a phone calendar lists short
  * events. Done in CSS (the hour height depends on the screen): each top is
@@ -381,9 +389,30 @@ function DayCalendar({ on, jump }: { on: number; jump: (i: number) => void }) {
   const rejected = last ? !last.ok : false
   const askAt = DAY.findIndex((d) => d.t === "09:15")
 
+  // As in Notion Calendar, the hour label the "now" time would sit on steps
+  // aside. Measured from the current event (the line glides there), and again
+  // when the hour height changes with the screen.
+  const gRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const g = gRef.current
+    if (!g) return
+    const place = () => {
+      const ev = g.querySelectorAll<HTMLElement>(".ev")[on]
+      if (!ev) return
+      const now = ev.offsetTop - 1
+      g.querySelectorAll<HTMLElement>(".cal-h").forEach((h) => {
+        h.toggleAttribute("data-hid", Math.abs(h.offsetTop + 6 - now) < 15)
+      })
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(g)
+    return () => ro.disconnect()
+  }, [on])
+
   return (
     <div className="cal" role="group" aria-label="Monday, 08:00 to 18:00">
-      <div className="cal-g">
+      <div className="cal-g" ref={gRef}>
         {HOURS.map((h) => (
           <span key={h} className="cal-h" style={{ top: `${pct(h * 60)}%` }} aria-hidden="true">
             <span>{String(h).padStart(2, "0")}:00</span>
@@ -402,13 +431,13 @@ function DayCalendar({ on, jump }: { on: number; jump: (i: number) => void }) {
               type="button"
               className={`ev k-${d.k} ${state}${no ? " no" : ""}`}
               style={{ top: TOPS[i], height: CHIP }}
-              aria-label={`${d.t}, ${d.h}${outcome ? ` It was ${outcome}.` : ""}`}
+              aria-label={`${d.t} to ${d.e}, ${d.h}${outcome ? ` It was ${outcome}.` : ""}`}
               aria-current={i === on ? "step" : undefined}
               onClick={() => jump(i)}
             >
               <b>{d.s}</b>
               <span className="ev-t">
-                {d.t}
+                {d.t}–{d.e}
                 {ask && <Icon name={no ? "x" : "check"} />}
               </span>
             </button>

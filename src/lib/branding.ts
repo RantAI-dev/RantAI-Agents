@@ -64,14 +64,12 @@ const configs: Record<ProductMode, BrandConfig> = {
     logoMainDark: "/logo/rantai-agents-dark.svg",
     logoIcon: "/logo/rantai-agents-light.svg",
 
+    // One icon for every theme: the mark on a white rounded square reads on
+    // light and dark tabs alike, so there are no dark variants.
     favicon16: "/logo/favicon-16x16.png",
-    favicon16Dark: "/logo/dark/favicon-16x16.png",
     favicon32: "/logo/favicon-32x32.png",
-    favicon32Dark: "/logo/dark/favicon-32x32.png",
     appleTouchIcon: "/logo/apple-touch-icon.png",
-    appleTouchIconDark: "/logo/dark/apple-touch-icon.png",
     faviconIco: "/logo/favicon.ico",
-    faviconIcoDark: "/logo/dark/favicon.ico",
     manifestPath: "/logo/site.webmanifest",
 
     metaTitle: "RantAI Agents | Enterprise AI Agent Platform",

@@ -169,9 +169,9 @@
 .ag .seg i.on{background:var(--fg)}
 .ag .seg i.done{background:var(--dim)}
 .ag .acts{margin-left:auto;display:flex;gap:8px}
-.ag .reasons{display:none;align-items:center;gap:6px;flex-wrap:wrap}
+.ag .reasons{display:none;align-items:center;gap:6px;flex-wrap:nowrap;white-space:nowrap}
 .ag .reasons .rq{font-size:13px;color:var(--mut);margin-right:4px}
-.ag .reasons button{height:32px;padding:0 12px;border-radius:999px;font-size:13px;box-shadow:inset 0 0 0 1px var(--line);transition:background-color .16s,box-shadow .16s,transform .16s var(--ease)}
+.ag .reasons button{height:32px;padding:0 10px 0 11px;border-radius:999px;font-size:13px;box-shadow:inset 0 0 0 1px var(--line);transition:background-color .16s,box-shadow .16s,transform .16s var(--ease)}
 .ag .reasons button:hover{background:var(--card2);box-shadow:inset 0 0 0 1px #d3d9da}
 .ag .reasons button:active{transform:scale(.97)}
 .ag .reasons button kbd{background:var(--card);color:var(--mut)}
@@ -209,13 +209,14 @@
 .ag .cal{margin-top:28px;--hh:clamp(38px,calc((100vh - 400px) / 10),54px)}
 .ag .cal-g{position:relative;height:calc(var(--hh) * 10);margin:6px 0 0 48px}
 .ag .cal-h{position:absolute;left:-48px;right:0;z-index:1;display:flex;align-items:center;gap:8px;height:12px;margin-top:-6px;font-size:11px;line-height:12px;color:var(--dim);pointer-events:none}
-.ag .cal-h span{width:34px;text-align:right;flex:none}
+.ag .cal-h span{width:34px;text-align:right;flex:none;transition:opacity .2s var(--ease)}
+.ag .cal-h[data-hid] span{opacity:0}
 .ag .cal-h:after{content:"";flex:1;height:1px;background:var(--hair)}
 .ag .cal-off{position:absolute;left:0;right:0;background:#f7f8f8;border-radius:2px}
 /* Events in the manner of Notion Calendar: a soft fill of the event's colour,
    a solid bar on the left with a pale strip beside it, the title in a deep
    shade of the same colour. */
-.ag .ev{position:absolute;left:1px;right:2px;z-index:2;display:flex;flex-wrap:nowrap;align-items:center;column-gap:6px;padding:0 8px 0 15px;white-space:nowrap;border-radius:5px;overflow:hidden;text-align:left;font-size:12px;line-height:14px;color:color-mix(in srgb,var(--c) 62%,#000);background:color-mix(in srgb,var(--c) 18%,#fff);transition:background-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
+.ag .ev{position:absolute;left:1px;right:2px;z-index:2;display:flex;flex-wrap:nowrap;align-items:center;column-gap:6px;padding:0 8px 0 15px;white-space:nowrap;border-radius:5px;overflow:hidden;text-align:left;font-size:12px;line-height:14px;color:color-mix(in srgb,var(--c) 62%,#000);background:color-mix(in srgb,var(--c) 18%,#fff);transition:background-color .2s var(--ease),color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
 .ag .ev:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
 .ag .ev:after{content:"";position:absolute;left:4px;top:0;bottom:0;width:3px;background:color-mix(in srgb,var(--c) 7%,#fff)}
 .ag .ev b{font-weight:500;letter-spacing:-.005em;overflow:hidden;text-overflow:ellipsis}
@@ -223,7 +224,12 @@
 .ag .ev-t svg.ic{width:11px;height:11px;stroke-width:2.25}
 .ag .ev.k-sys{--c:#7d8a8d;color:#3d4547}
 .ag .ev.no{--c:var(--rej)}
-.ag .ev.on{z-index:3;background:color-mix(in srgb,var(--c) 28%,#fff);transform:translateY(-1px);box-shadow:0 1px 2px rgb(9 11 12/.06),0 8px 20px -8px color-mix(in srgb,var(--c) 45%,transparent)}
+/* The current event, as Notion Calendar shows a selected one: filled with its
+   bar's colour (a shade deeper, so white text reads), the label in white. */
+.ag .ev.on{z-index:3;--on:color-mix(in srgb,var(--c) 82%,#000);color:#fff;background:var(--on);transform:translateY(-1px);box-shadow:0 1px 2px rgb(9 11 12/.06),0 8px 20px -8px color-mix(in srgb,var(--c) 45%,transparent)}
+.ag .ev.on:before{background:var(--on)}
+.ag .ev.on:after{opacity:0}
+.ag .ev.on .ev-t{opacity:.85}
 @media (hover:hover) and (pointer:fine){
   .ag .ev:hover{transform:translateY(-1px);box-shadow:0 1px 2px rgb(9 11 12/.06),0 8px 20px -8px rgb(9 11 12/.18)}
 }
