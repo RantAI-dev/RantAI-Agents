@@ -1,7 +1,6 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import type { Mark } from "./brand-paths"
 
 /**
  * The official RantAI Agents mark (rantai-page public/logo/RantAI Agents
@@ -22,60 +21,6 @@ export function AgentsMark({ className }: { className?: string }) {
       <path fill="#5CB6F9" d="M107.891 61.8644V47.6271C107.891 43.4148 111.274 40 115.446 40C119.618 40 123.001 43.4148 123.001 47.6271V61.8644C123.001 82.9261 106.089 100 85.2271 100H68.5547C64.3824 100 61 96.5852 61 92.3729C61 88.1605 64.3824 84.7458 68.5547 84.7458H85.2271C97.7442 84.7457 107.891 74.5014 107.891 61.8644Z" />
       <path fill="#5CB6F9" d="M130 50C130 58.2843 123.284 65 115 65C106.716 65 100 58.2843 100 50C100 41.7157 106.716 35 115 35C123.284 35 130 41.7157 130 50Z" />
     </svg>
-  )
-}
-
-/** A Simple Icons mark (24×24). Decorative: the label next to it names the brand. */
-export function BrandMark({ mark, className, color }: { mark: Mark; className?: string; color?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className}>
-      <path fill={color ?? "currentColor"} d={mark.path} />
-    </svg>
-  )
-}
-
-/** For brands without a licensed mark: the initial in a quiet tile, never a re-drawn logo. */
-export function NeutralMark({ name, className }: { name: string; className?: string }) {
-  return (
-    <span aria-hidden="true" className={cn("grid place-items-center rounded-[5px] bg-foreground/10 text-[9px] leading-none font-semibold text-foreground/75", className)}>
-      {name.replace(/[^A-Za-z]/g, "").slice(0, 1)}
-    </span>
-  )
-}
-
-/** Section heading: a short display line and at most two lines below it. */
-export function SectionHead({
-  id,
-  eyebrow,
-  title,
-  lead,
-  className,
-  align = "left",
-}: {
-  id: string
-  eyebrow?: string
-  title: React.ReactNode
-  lead?: React.ReactNode
-  className?: string
-  align?: "left" | "center"
-}) {
-  return (
-    <div className={cn(align === "center" && "mx-auto text-center", className)}>
-      {eyebrow && (
-        <p className={cn("mb-4 flex items-center gap-2 text-[13px] font-medium text-(--ag-sky)", align === "center" && "justify-center")}>
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-(--ag-sky)" />
-          {eyebrow}
-        </p>
-      )}
-      <h2 id={id} className="font-display text-balance text-[2rem] leading-[1.04] font-medium tracking-[-0.03em] text-foreground sm:text-[2.6rem] lg:text-[3.1rem]">
-        {title}
-      </h2>
-      {lead && (
-        <p className={cn("mt-4 max-w-[36rem] text-pretty text-[15px] leading-relaxed text-muted-foreground sm:text-[17px]", align === "center" && "mx-auto")}>
-          {lead}
-        </p>
-      )}
-    </div>
   )
 }
 
@@ -140,7 +85,7 @@ export function Tip({ label, children, className, side = "top" }: { label: strin
       <span
         role="tooltip"
         className={cn(
-          "pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 rounded-lg bg-(--ag-panel-3) px-2.5 py-1.5 text-[12px] leading-none font-medium whitespace-nowrap text-foreground opacity-0 shadow-[0_8px_24px_-8px_rgb(0_0_0/0.6)] transition-[opacity,translate] delay-0 duration-150 ease-out group-hover/tip:opacity-100 group-hover/tip:delay-300 group-has-[:focus-visible]/tip:opacity-100",
+          "pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 rounded-lg bg-foreground px-2.5 py-1.5 text-[12px] leading-none font-medium whitespace-nowrap text-background opacity-0 shadow-[0_8px_24px_-10px_rgb(9_11_12/0.35)] transition-[opacity,translate] delay-0 duration-150 ease-out group-hover/tip:opacity-100 group-hover/tip:delay-300 group-has-[:focus-visible]/tip:opacity-100",
           side === "top" ? "bottom-full mb-2 translate-y-1 group-hover/tip:translate-y-0" : "top-full mt-2 -translate-y-1 group-hover/tip:translate-y-0"
         )}
       >
@@ -151,17 +96,16 @@ export function Tip({ label, children, className, side = "top" }: { label: strin
 }
 
 /**
- * A shell command, coloured by token with a tiny tokenizer: the program, its
- * subcommand, flags, paths and URLs. It wraps only at spaces and after a "/",
+ * A shell command, coloured by token with a tiny tokenizer: the program,
+ * flags, paths and URLs. It wraps only at spaces and after a "/",
  * never at a hyphen or inside a word, so nothing scrolls sideways. Copying
  * still copies the plain text.
  */
 export const CMD_COLORS = {
-  command: "#7cc4ff",
-  sub: "#c3b6ff",
-  flag: "#f5c97a",
-  path: "#8fe0b8",
-  text: "#e6eaf2",
+  command: "#7cc4fa",
+  flag: "#f5b454",
+  path: "#8fd8b4",
+  text: "#e6e8ea",
 }
 
 export function Cmd({ text }: { text: string }) {
@@ -173,7 +117,6 @@ export function Cmd({ text }: { text: string }) {
         if (i === 0) color = CMD_COLORS.command
         else if (w.startsWith("-")) color = CMD_COLORS.flag
         else if (/^(https?:|\.|~)/.test(w) || w.includes("/")) color = CMD_COLORS.path
-        else if (i === 1) color = CMD_COLORS.sub
         const parts = w.split(/(?<=\/)/)
         return (
           <span key={i}>
@@ -191,34 +134,4 @@ export function Cmd({ text }: { text: string }) {
       })}
     </>
   )
-}
-
-/** A soft status badge (no border). */
-export function Badge({ tone = "muted", children, className }: { tone?: "muted" | "sky" | "green" | "amber" | "red" | "violet"; children: React.ReactNode; className?: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] leading-none font-medium whitespace-nowrap",
-        tone === "muted" && "bg-foreground/[0.07] text-foreground/70",
-        tone === "sky" && "bg-(--ag-sky)/12 text-(--ag-sky)",
-        tone === "green" && "bg-(--ag-green)/12 text-(--ag-green)",
-        tone === "amber" && "bg-(--ag-amber)/14 text-(--ag-amber)",
-        tone === "red" && "bg-(--ag-red)/14 text-(--ag-red)",
-        tone === "violet" && "bg-(--ag-violet)/14 text-(--ag-violet)",
-        className
-      )}
-    >
-      {children}
-    </span>
-  )
-}
-
-/** A status light. `ping` adds the ripple for things happening right now. */
-export function Light({ tone = "green", ping = false, className }: { tone?: "green" | "amber" | "sky" | "red" | "muted"; ping?: boolean; className?: string }) {
-  const color = { green: "var(--ag-green)", amber: "var(--ag-amber)", sky: "var(--ag-sky)", red: "var(--ag-red)", muted: "rgb(236 239 246 / 0.35)" }[tone]
-  return <span aria-hidden="true" style={{ color, background: color }} className={cn("relative inline-block size-1.5 shrink-0 rounded-full", ping && "ag-ping", className)} />
-}
-
-export function formatIDR(n: number) {
-  return `Rp ${n.toLocaleString("id-ID")}`
 }

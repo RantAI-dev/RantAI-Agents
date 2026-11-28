@@ -164,11 +164,11 @@ export function FooterWordmark({ text, className }: { text: string; className?: 
         {Array.from(text).map((char, i) => (
           <span key={`${char}-${i}`} data-reveal="letter" className="inline-block" style={{ "--i": i } as React.CSSProperties}>
             <span data-wave className="relative inline-block">
-              <span className={`${letterClass} from-[#eceff6]/[0.09] to-transparent`}>{char}</span>
-              <span className="absolute inset-0 inline-block text-[#eceff6]/[0.12]" style={{ opacity: "var(--pull, 0)" }}>
+              <span className={`${letterClass} from-foreground/[0.08] to-transparent`}>{char}</span>
+              <span className="absolute inset-0 inline-block text-foreground" style={{ opacity: "var(--pull, 0)" }}>
                 {char}
               </span>
-              <span data-wave-ink className={`${letterClass} absolute inset-0 from-[#5cb6f9]/[0.55] to-[#eceff6]/[0.06]`} style={{ opacity: 0 }}>
+              <span data-wave-ink className={`${letterClass} absolute inset-0 from-foreground/[0.42] to-foreground/[0.06]`} style={{ opacity: 0 }}>
                 {char}
               </span>
             </span>
@@ -191,7 +191,7 @@ export function BackToTop() {
       className="group inline-flex items-center gap-2 rounded-full whitespace-nowrap transition-colors hover:text-foreground max-sm:min-h-10"
     >
       Back to top
-      <span className="grid size-7 place-items-center rounded-full border border-foreground/15 transition-colors group-hover:border-foreground group-hover:bg-foreground group-hover:text-background">
+      <span className="grid size-7 place-items-center rounded-full border border-border transition-colors group-hover:border-foreground group-hover:bg-foreground group-hover:text-background">
         <ArrowUp aria-hidden="true" className="size-3.5 transition-transform duration-300 group-hover:-translate-y-0.5 motion-reduce:transition-none" />
       </span>
     </button>

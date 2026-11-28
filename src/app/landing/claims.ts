@@ -12,6 +12,19 @@ export const REPO_URL = "https://github.com/RantAI-dev/RantAI-Agents"
 
 export const CONTACT_EMAIL = "contacts@rantai.dev" // rantai-page src/lib/config.ts siteConfig.links.email
 
+/** site/public/CNAME (agents.rantai.dev) + site/next.config.mjs `contentDirBasePath: "/docs"`. */
+export const DOCS_URL = "https://agents.rantai.dev/docs/"
+
+/** README.md "Quick Start", the steps the footer's install command copies. */
+export const SELF_HOST_GUIDE_URL = `${REPO_URL}#quick-start`
+
+/** The other RantAI products (rantai-page footer). */
+export const FAMILY = [
+  { name: "RantAI Claw", href: "https://claw.rantai.dev/" },
+  { name: "RantAI LLMOps", href: "https://llmops.rantai.dev/" },
+  { name: "RantAI Lakehouse", href: "https://lakehouse.rantai.dev/" },
+] as const
+
 /**
  * src/lib/digital-employee/trust.ts AUTONOMY_LEVELS: the four trust levels,
  * the score each needs, and which tool risk classes run without a human.
@@ -142,6 +155,17 @@ export const BUILDER_TABS = [
 /** src/app/dashboard/_components/app-sidebar.tsx mainNavItems (titles verbatim, Design is dev-only). */
 export const CONSOLE_NAV = ["Chat", "Agent Builder", "Workflows", "Digital Employees", "Live Chat", "Media Studio", "Files", "Marketplace"] as const
 
+/**
+ * README.md "Workspace Files" table, the four the day's 09:00 moment shows
+ * (descriptions verbatim).
+ */
+export const WORKSPACE_FILE_ROLES = [
+  { file: "SOUL.md", what: "Behavioral philosophy and values" },
+  { file: "IDENTITY.md", what: "Name, avatar, description" },
+  { file: "MEMORY.md", what: "Curated long-term facts" },
+  { file: "TEAM.md", what: "Coworkers and communication guide" },
+] as const
+
 /** README.md "Workspace Files": each employee's persistent workspace. */
 export const WORKSPACE_FILES = ["SOUL.md", "IDENTITY.md", "MEMORY.md", "BOOTSTRAP.md", "HEARTBEAT.md", "TEAM.md", "TOOLS.md", "AGENTS.md"] as const
 
@@ -154,6 +178,22 @@ export const APPROVAL_ACTIONS = ["Approve", "Reject"] as const
  * suggestPromotion offers the next level once the score reaches its minimum.
  */
 export const TRUST = { base: 50, approvalAccepted: 2, approvalRejected: -3, runSuccess: 1, runFailure: -2, promotion: 5 } as const
+
+/** The level a trust score earns (AUTONOMY_LEVELS minScore, highest that fits). */
+export function levelFor(score: number) {
+  return [...AUTONOMY_LEVELS].reverse().find((l) => score >= l.minScore) ?? AUTONOMY_LEVELS[0]
+}
+
+/**
+ * src/lib/digital-employee/audit.ts: AUDIT_ACTIONS names the page's log rows
+ * use (also the action filter in src/features/audit/components/audit-page.tsx),
+ * and classifyActionRisk, which rates every `credential.*` action "critical".
+ * Resources are written `<type>:<id>`, e.g. `integration:<id>` (interactions/service.ts).
+ * Not claimed: export. README says it exists, site/content/audit/index.mdx
+ * lists it as planned, and no code exports the log.
+ */
+export const AUDIT_ACTION_NAMES = ["tool.execute", "approval.respond", "credential.access", "run.start"] as const
+export type AuditRisk = Risk | "critical"
 
 /** prisma/schema.prisma model AuditLog: what each row records. */
 export const AUDIT_FIELDS = ["action", "resource", "riskLevel", "employeeId", "userId", "ipAddress", "createdAt"] as const

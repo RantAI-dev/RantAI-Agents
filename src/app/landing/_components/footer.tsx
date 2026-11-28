@@ -1,6 +1,6 @@
 import { ArrowUpRight, Mail } from "lucide-react"
 
-import { CONTACT_EMAIL, LICENSE, REPO_URL } from "../claims"
+import { CONTACT_EMAIL, DOCS_URL, FAMILY, LICENSE, REPO_URL } from "../claims"
 import { BackToTop, FooterReveal, FooterWordmark } from "./footer-motion"
 import { FooterCta } from "./footer-cta"
 import { AgentsMark } from "./ui"
@@ -8,8 +8,8 @@ import { AgentsMark } from "./ui"
 /**
  * The family footer: rantai-page `components/layout/footer.tsx`, 1:1 in
  * markup, spacing and type (by way of the Lakehouse and Claw copies), with
- * Agents' colours by role (foreground, muted) and Agents' content. The call
- * to action above it is Agents' own (footer-cta.tsx).
+ * the light page's colours by role (foreground, muted) and Agents' content.
+ * The call to action above it is Agents' own (footer-cta.tsx).
  */
 
 // rantai-page src/lib/config.ts siteConfig.links
@@ -37,7 +37,12 @@ type FooterLink = { label: string; href: string; external?: boolean; logo?: Reac
 const linkUnderline =
   "bg-[linear-gradient(currentColor,currentColor)] bg-[length:0%_1px] bg-[position:0_100%] bg-no-repeat pb-0.5 transition-[background-size,color] duration-300 hover:bg-[length:100%_1px] motion-reduce:transition-none"
 
-// rantai-page public/logo/* Dark.svg, at their own ratios (Agents 130:100, Claw 106:100, LLMOps 1:1, Lakehouse 196:167).
+// rantai-page public/logo/* Light.svg, at their own ratios (Claw 106:100, LLMOps 1:1, Lakehouse 196:167).
+const LOGOS: Record<(typeof FAMILY)[number]["name"], { file: string; ratio: number }> = {
+  "RantAI Claw": { file: "rantai-claw-light.svg", ratio: 1.06 },
+  "RantAI LLMOps": { file: "rantai-llmops-light.svg", ratio: 1 },
+  "RantAI Lakehouse": { file: "rantai-lakehouse-light.svg", ratio: 1.174 },
+}
 const productLogo = (file: string, ratio: number) => (
   // eslint-disable-next-line @next/next/no-img-element -- a static SVG mark
   <img src={`/landing/brand/${file}`} alt="" width={Math.round(14 * ratio)} height={14} loading="lazy" decoding="async" className="h-3.5 w-auto max-w-5 shrink-0" />
@@ -47,43 +52,34 @@ const columns: { title: string; links: FooterLink[] }[] = [
   {
     title: "Product",
     links: [
-      { label: "Digital employees", href: "#employees" },
-      { label: "Agent builder", href: "#builder" },
-      { label: "Workflows", href: "#workflows" },
-      { label: "Channels", href: "#channels" },
-      { label: "Pricing", href: "#pricing" },
+      { label: "Digital employees", href: "#day" },
+      { label: "Trust levels", href: "#trust" },
+      { label: "Audit log", href: "#audit" },
+      { label: "Workflows", href: `${DOCS_URL}workflows/` },
+      { label: "Channels", href: `${DOCS_URL}channels/` },
     ],
   },
   {
-    title: "Connect",
+    title: "Get started",
     links: [
+      { label: "Self-host", href: "#get" },
+      { label: "Docs", href: DOCS_URL },
       { label: "GitHub", href: REPO_URL, external: true },
-      { label: "Self-host", href: "#self-host" },
-      { label: "Sign in", href: "/login" },
       { label: "Contact", href: `mailto:${CONTACT_EMAIL}` },
     ],
   },
   {
     title: "RantAI products",
     links: [
-      { label: "RantAI Agents", href: "#top", current: true, logo: <AgentsMark className="h-3.5 w-auto max-w-5 shrink-0 text-white" /> },
-      { label: "RantAI Claw", href: "https://claw.rantai.dev/", external: true, logo: productLogo("rantai-claw-dark.svg", 1.06) },
-      { label: "RantAI LLMOps", href: "https://llmops.rantai.dev/", external: true, logo: productLogo("rantai-llmops-dark.svg", 1) },
-      { label: "RantAI Lakehouse", href: "https://lakehouse.rantai.dev/", external: true, logo: productLogo("rantai-lakehouse-dark.svg", 1.174) },
-      {
-        label: "rantai.dev",
-        href: "https://www.rantai.dev",
-        external: true,
-        // eslint-disable-next-line @next/next/no-img-element -- a static mark
-        logo: <img src="/landing/brand/rantai.webp" alt="" width={14} height={14} loading="lazy" decoding="async" className="h-3.5 w-auto max-w-5 shrink-0 brightness-0 invert" />,
-      },
+      { label: "RantAI Agents", href: "#top", current: true, logo: <AgentsMark className="h-3.5 w-auto max-w-5 shrink-0 text-[#050a30]" /> },
+      ...FAMILY.map((f) => ({ label: f.name, href: f.href, external: true, logo: productLogo(LOGOS[f.name].file, LOGOS[f.name].ratio) })),
     ],
   },
 ]
 
 export function Footer() {
   return (
-    <footer className="relative flex flex-col gap-3 bg-[#080a10] px-3 pb-3 sm:gap-4 sm:px-4 sm:pb-4">
+    <footer id="get" className="relative mt-26 flex flex-col gap-3 px-3 pb-3 sm:gap-4 sm:px-4 sm:pb-4 lg:mt-36">
       <FooterReveal />
       <FooterCta />
 
@@ -91,10 +87,10 @@ export function Footer() {
         <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-20">
           <div data-reveal className="max-w-sm">
             <a href="#top" aria-label="RantAI Agents, back to the top" className="inline-flex items-center gap-2.5 text-foreground transition-opacity hover:opacity-75 max-sm:-my-1.5 max-sm:min-h-10">
-              <AgentsMark className="h-7 w-auto" />
+              <AgentsMark className="h-7 w-auto text-[#050a30]" />
               <span className="text-[19px] font-semibold tracking-[-0.03em]">RantAI Agents</span>
             </a>
-            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">Open-source digital employees that ask before they act. By RantAI.</p>
+            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">Open-source digital employees that ask before they act. Made by RantAI.</p>
             <ul className="mt-5 -ml-2 flex items-center gap-1">
               {SOCIALS.map((s) => (
                 <li key={s.id}>
@@ -113,7 +109,7 @@ export function Footer() {
             </ul>
           </div>
 
-          <nav aria-label="Footer" className="grid grid-cols-[auto_auto] gap-x-2 gap-y-9 max-sm:justify-between sm:grid-cols-3 sm:gap-x-10 sm:gap-y-10 lg:gap-x-16">
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-9 sm:grid-cols-3 sm:gap-x-10 sm:gap-y-10 lg:gap-x-16">
             {columns.map((column, i) => (
               <div key={column.title} data-reveal style={{ "--i": i + 1 } as React.CSSProperties} className={i === 2 ? "max-sm:col-span-2" : undefined}>
                 <p className="text-sm font-medium text-foreground">{column.title}</p>
@@ -128,7 +124,7 @@ export function Footer() {
                       >
                         {link.logo && <span className="mr-1 inline-flex w-5 shrink-0 justify-center">{link.logo}</span>}
                         {link.label}
-                        {link.current && <span className="ml-1 rounded-full bg-(--ag-sky)/15 px-2 py-0.5 text-[11px] leading-4 font-medium text-(--ag-sky) max-sm:text-[12px]">This site</span>}
+                        {link.current && <span className="ml-1.5 rounded-[5px] bg-(--blubg) px-1.5 py-0.5 text-[11px] leading-4 font-medium text-(--link) max-sm:text-[12px]">This site</span>}
                         {link.external && (
                           <ArrowUpRight aria-hidden="true" className="size-3.5 opacity-50 transition-[translate,opacity] duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none" />
                         )}

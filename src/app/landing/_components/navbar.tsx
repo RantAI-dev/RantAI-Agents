@@ -3,43 +3,43 @@
 import { useEffect, useId, useRef } from "react"
 import { Menu, X } from "lucide-react"
 
-import { CONTACT_EMAIL } from "../claims"
-import { AgentsMark, Tip } from "./ui"
+import { DOCS_URL } from "../claims"
+import { AgentsMark, PillLink, Tip } from "./ui"
 
 /**
  * The family top bar: rantai-page `components/layout/navbar.tsx`, 1:1 in
  * structure and size (h-16 bar in a 1440 px container, 28 px mark + 19 px
  * semibold wordmark, pill links, EN · ID, one primary pill, a sheet below
  * lg), by way of the Lakehouse and Claw sites' versions (native <dialog>
- * sheet, scroll spy, no per-scroll re-render). Colours by role: foreground
- * and muted from the page's tokens.
+ * sheet, scroll spy, no per-scroll re-render). Light, as rantai.dev: sticky,
+ * solid until the page scrolls, then frosted with a hairline. Colours by
+ * role from the page's tokens.
  */
 
 export const NAV = [
-  { href: "#employees", label: "Employees", spy: ["employees"] },
-  { href: "#builder", label: "Builder", spy: ["builder", "knowledge"] },
-  { href: "#workflows", label: "Workflows", spy: ["workflows"] },
-  { href: "#channels", label: "Channels", spy: ["channels", "governance", "integrations"] },
-  { href: "#pricing", label: "Pricing", spy: ["pricing", "faq"] },
+  { href: "#day", label: "How it works", spy: ["day"] },
+  { href: "#trust", label: "Trust", spy: ["trust"] },
+  { href: "#audit", label: "Audit log", spy: ["audit"] },
 ] as const
 
 const pill =
-  "inline-block rounded-full px-3.5 py-2 text-sm text-foreground/70 transition-[background-color,color,transform] duration-200 ease-out hover:bg-foreground/[0.08] hover:text-foreground active:scale-[0.97] aria-[current]:bg-foreground/[0.1] aria-[current]:text-foreground motion-reduce:transition-none"
+  "inline-block rounded-full px-3.5 py-2 text-sm text-foreground/70 transition-[background-color,color,transform] duration-200 ease-out hover:bg-muted hover:text-foreground active:scale-[0.97] aria-[current]:bg-muted aria-[current]:text-foreground motion-reduce:transition-none"
 
 const sheetLink =
-  "group flex min-h-14 items-center justify-between border-b border-foreground/10 text-lg font-medium text-foreground/60 transition-colors duration-200 hover:text-foreground aria-[current]:text-foreground"
+  "group flex min-h-14 items-center justify-between border-b border-border text-lg font-medium text-foreground/60 transition-colors duration-200 hover:text-foreground aria-[current]:text-foreground"
 
 const links = [
   ...NAV.map((a) => ({ href: a.href as string, label: a.label as string, spy: a.href as string | undefined })),
-  { href: `mailto:${CONTACT_EMAIL}`, label: "Contact", spy: undefined },
+  { href: "#get", label: "Self-host", spy: undefined },
+  { href: DOCS_URL, label: "Docs", spy: undefined },
 ]
 
 function LanguageSwitch({ size = "sm", className = "" }: { size?: "sm" | "lg"; className?: string }) {
   // EN · ID, as in the family. Indonesian is not written yet, so ID is shown but inert.
   const pad = size === "lg" ? "px-5 py-2.5 text-sm" : "px-2.5 py-1 text-xs"
   return (
-    <div role="group" aria-label="Language" className={`flex items-center rounded-full bg-foreground/[0.07] p-0.5 ${className}`}>
-      <span aria-current="true" className={`rounded-full font-medium ${pad} bg-foreground text-background`}>
+    <div role="group" aria-label="Language" className={`flex items-center rounded-full bg-foreground/[0.06] p-0.5 ${className}`}>
+      <span aria-current="true" className={`rounded-full font-medium ${pad} bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)]`}>
         EN
       </span>
       <Tip label="Bahasa Indonesia is coming soon" side="bottom">
@@ -152,13 +152,13 @@ export function Navbar() {
   return (
     <header
       ref={headerRef}
-      className="fixed inset-x-0 top-0 z-50 border-b border-transparent text-foreground transition-[background-color,border-color] duration-500 data-[scrolled]:border-foreground/10 data-[scrolled]:bg-background/80 data-[scrolled]:backdrop-blur-xl"
+      className="sticky inset-x-0 top-0 z-50 border-b border-transparent bg-background text-foreground transition-[background-color,border-color] duration-500 data-[scrolled]:border-border md:data-[scrolled]:bg-background/85 md:data-[scrolled]:backdrop-blur-xl"
     >
-      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between gap-6 px-5 sm:px-8">
+      <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-8 lg:h-16 lg:gap-6">
         <div className="flex min-w-0 items-center gap-10">
           <a href="#top" className="flex shrink-0 items-center gap-2.5 rounded-lg text-foreground transition-opacity hover:opacity-75 max-lg:min-h-10">
-            <AgentsMark className="h-7 w-auto" />
-            <span className="text-[19px] font-semibold tracking-[-0.03em] whitespace-nowrap max-[359px]:text-[17px]">RantAI Agents</span>
+            <AgentsMark className="h-[25px] w-auto text-[#050a30] lg:h-7" />
+            <span className="text-[18px] font-semibold tracking-[-0.03em] whitespace-nowrap max-[359px]:text-[17px] lg:text-[19px]">RantAI Agents</span>
           </a>
           <nav aria-label="Main" className="hidden lg:block">
             <ul className="flex items-center gap-1">
@@ -174,15 +174,9 @@ export function Navbar() {
         </div>
         <div className="flex items-center gap-2">
           <LanguageSwitch className="hidden lg:flex" />
-          <a href="/login" className="hidden rounded-full px-3.5 py-2 text-sm text-foreground/70 transition-colors duration-200 hover:bg-foreground/[0.08] hover:text-foreground xl:inline-block">
-            Sign in
-          </a>
-          <a
-            href="#self-host"
-            className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-primary px-4 max-[359px]:hidden text-sm font-medium text-primary-foreground transition-[background-color,transform] duration-200 ease-out hover:bg-(--ag-primary-hover) active:scale-[0.97] lg:h-9"
-          >
+          <PillLink href="#get" className="h-10 px-4 max-[379px]:hidden lg:h-9">
             Self-host free
-          </a>
+          </PillLink>
           <button
             ref={buttonRef}
             type="button"
@@ -191,7 +185,7 @@ export function Navbar() {
             aria-expanded="false"
             aria-controls={sheetId}
             onClick={openSheet}
-            className="-mr-2 grid size-10 place-items-center rounded-full text-foreground/85 transition-[background-color,color,transform] duration-200 ease-out hover:bg-foreground/[0.08] hover:text-foreground active:scale-95 lg:hidden"
+            className="-mr-2 grid size-10 place-items-center rounded-full text-foreground/85 transition-[background-color,color,transform] duration-200 ease-out hover:bg-muted hover:text-foreground active:scale-95 lg:hidden"
           >
             <Menu className="size-5" aria-hidden="true" />
           </button>
@@ -202,40 +196,36 @@ export function Navbar() {
         ref={dialogRef}
         id={sheetId}
         aria-labelledby={`${sheetId}-title`}
-        className="ag-sheet fixed inset-y-0 right-0 left-auto m-0 h-[100dvh] max-h-none w-3/4 max-w-none flex-col gap-4 overflow-y-auto border-l border-foreground/10 bg-(--ag-panel) p-0 text-sm text-foreground backdrop:bg-black/50 backdrop:backdrop-blur-xs sm:max-w-sm"
+        className="ag-sheet fixed inset-y-0 right-0 left-auto m-0 h-[100dvh] max-h-none w-3/4 max-w-none flex-col gap-4 overflow-y-auto border-l border-border bg-background p-0 text-sm text-foreground backdrop:bg-black/50 backdrop:backdrop-blur-xs sm:max-w-sm"
       >
         <div className="flex flex-col gap-0.5 p-4 pr-14">
           <p id={`${sheetId}-title`} className="text-base font-medium text-foreground">
             RantAI Agents
           </p>
-          <p className="text-sm text-muted-foreground">Digital employees you can trust.</p>
+          <p className="text-sm text-muted-foreground">Digital employees that ask before they act.</p>
         </div>
         <button
           type="button"
           onClick={closeSheet}
           aria-label="Close menu"
-          className="absolute top-2 right-2 grid size-10 place-items-center rounded-full text-foreground/75 transition-[background-color,color,transform] duration-200 hover:bg-foreground/[0.08] hover:text-foreground active:scale-90"
+          className="absolute top-2 right-2 grid size-10 place-items-center rounded-full text-foreground/75 transition-[background-color,color,transform] duration-200 hover:bg-muted hover:text-foreground active:scale-90"
         >
           <X className="size-4" aria-hidden="true" />
         </button>
         <nav aria-label="Main" className="flex flex-1 flex-col px-4 pb-8">
           <ul>
-            {[{ href: "#top", label: "Home", spy: undefined }, ...links, { href: "/login", label: "Sign in", spy: undefined }].map((l) => (
+            {[{ href: "#top", label: "Home", spy: undefined }, ...links].map((l) => (
               <li key={l.href}>
                 <a href={l.href} data-spy={l.spy} onClick={closeSheet} className={sheetLink}>
                   {l.label}
-                  <span aria-hidden="true" className="mr-1 size-1.5 rounded-full bg-(--ag-sky) opacity-0 transition-opacity duration-200 group-aria-[current]:opacity-100" />
+                  <span aria-hidden="true" className="mr-1 size-1.5 rounded-full bg-(--sky) opacity-0 transition-opacity duration-200 group-aria-[current]:opacity-100" />
                 </a>
               </li>
             ))}
           </ul>
-          <a
-            href="#self-host"
-            onClick={closeSheet}
-            className="mt-8 inline-flex h-12 items-center justify-center rounded-full bg-primary text-[15px] font-medium text-primary-foreground transition-[background-color,transform] duration-200 hover:bg-(--ag-primary-hover) active:scale-[0.98]"
-          >
+          <PillLink href="#get" onClick={closeSheet} className="mt-8 h-12 text-[15px]">
             Self-host free
-          </a>
+          </PillLink>
           <LanguageSwitch size="lg" className="mt-6 self-start" />
         </nav>
       </dialog>
