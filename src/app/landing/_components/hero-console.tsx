@@ -710,7 +710,7 @@ function EmployeeCard({ e, c }: { e: Emp; c: Ctl }) {
         {st.tone === "run" && <LoaderCircle aria-hidden="true" className="ag-spin size-3" />}
         {st.text}
       </span>
-      <span className="mt-1 line-clamp-2 flex-1 text-[11.5px] leading-relaxed text-(--app-muted-fg)/80">{e.blurb}</span>
+      <span className="mt-1 line-clamp-1 flex-1 text-[11.5px] leading-relaxed text-(--app-muted-fg)/80">{e.blurb}</span>
       <span className="mt-auto flex flex-col gap-2 border-t border-white/[0.05] pt-2.5">
         <span className="flex h-5 items-center gap-1.5 overflow-hidden">
           <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-medium", e.status === "ACTIVE" ? "bg-emerald-500/10 text-emerald-400" : "bg-white/[0.06] text-(--app-muted-fg)")}>{e.status === "ACTIVE" ? "Active" : "Draft"}</span>
