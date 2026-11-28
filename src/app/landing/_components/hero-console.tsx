@@ -274,6 +274,19 @@ function useConsole() {
   const [auto, setAuto] = useState(true) // demo playing
   const [touched, setTouched] = useState(false)
   const [onScreen, setOnScreen] = useState(true)
+  // The demo waits until the page has loaded and settled, so it never
+  // competes with the first paint and hydration.
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined
+    const go = () => (t = setTimeout(() => setReady(true), 1200))
+    if (document.readyState === "complete") go()
+    else window.addEventListener("load", go, { once: true })
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener("load", go)
+    }
+  }, [])
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
 
   const clear = () => {
@@ -347,7 +360,7 @@ function useConsole() {
   // The demo: list → hover the support card → open it → run → wait → approve
   // → back to the list → the analyst's run → approve → loop. Stops for good
   // the first time the visitor touches the console.
-  const playing = auto && !touched && !reduce && onScreen
+  const playing = ready && auto && !touched && !reduce && onScreen
   useEffect(() => {
     if (!playing) return
     clear()

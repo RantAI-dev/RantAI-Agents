@@ -68,7 +68,7 @@ export function GovernanceSection() {
                   <span className="text-[18px] font-semibold tabular-nums">{l.code}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-[12.5px] font-medium max-sm:hidden sm:text-[13.5px]">{l.label}</span>
-                    <span className={cn("block text-[11px] whitespace-nowrap tabular-nums", i === level ? "text-white/80" : "text-muted-foreground")}>
+                    <span className={cn("block text-[11px] whitespace-nowrap tabular-nums", i === level ? "text-white" : "text-muted-foreground")}>
                       <span className="max-sm:hidden">score </span>≥ {l.minScore}
                     </span>
                   </span>
