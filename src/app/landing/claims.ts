@@ -242,7 +242,7 @@ export const AIRGAP = {
 /**
  * src/lib/pricing.ts PRICING_TIERS: names and IDR prices only. The per-plan
  * limits there (agents, messages, knowledge base size, SSO) have no quota or
- * SSO in the product, so they are not shown. Pending Evan.
+ * SSO in the product, so they are not shown. Pending a product decision.
  */
 export const PLANS = [
   { slug: "lite", name: "Lite", monthly: 49000, annual: 39000, blurb: "For solo builders trying things out." },
