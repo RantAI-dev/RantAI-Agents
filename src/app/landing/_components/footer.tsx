@@ -82,7 +82,7 @@ const columns: { title: string; links: FooterLink[] }[] = [
 
 export function Footer() {
   return (
-    <footer id="get" className="relative mt-26 flex flex-col gap-3 px-3 pb-3 sm:gap-4 sm:px-4 sm:pb-4 lg:mt-36">
+    <footer id="get" className="relative mx-auto mt-26 flex w-full max-w-[1440px] flex-col gap-3 px-3 pb-3 sm:gap-4 sm:px-4 sm:pb-4 lg:mt-36">
       <FooterReveal />
       <FooterCta />
 
