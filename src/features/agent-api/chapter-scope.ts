@@ -73,6 +73,29 @@ export interface ChapterScope {
   groupIds: string[]
   /** The `/v1/search` narrowing: one rantai-kb document + section or pages. */
   remote: RemoteSearchScope
+  /** The chapter's title as the chapters list shows it. */
+  title: string
+}
+
+/**
+ * "Jelaskan bab ini", "rangkum materi ini", "ajari aku": a request about the
+ * chapter as a whole names nothing the reranker can match, so the chapter
+ * search scores it as ungrounded (0.01-0.07 against a 0.7 gate). Such a
+ * request is searched with the chapter's title in front. A question about a
+ * particular thing ("apa itu tuas?", or an off-topic one) is searched as sent,
+ * so the grounding gate still refuses what the chapter does not cover.
+ */
+const CHAPTER_OVERVIEW =
+  /\b(?:(?:bab|materi|topik|pelajaran|subbab|unit|chapter)\s+ini|this\s+(?:chapter|unit|lesson)|rangkum\w*|ringkas\w*|ikhtisar|ajari(?:n)?\s+(?:aku|saya)|mulai\s+(?:belajar|dari\s+awal)|summari[sz]e)\b/i
+
+export function isChapterOverviewRequest(text: string): boolean {
+  return CHAPTER_OVERVIEW.test(text)
+}
+
+/** The retrieval query for a chapter-scoped request (see CHAPTER_OVERVIEW). */
+export function chapterRetrievalQuery(scope: ChapterScope | undefined, rawUserQuery: string, query: string): string {
+  if (!scope || !scope.title.trim() || !isChapterOverviewRequest(rawUserQuery)) return query
+  return `${scope.title.trim()}. ${query}`
 }
 
 export type ChapterScopeResult =
@@ -247,6 +270,7 @@ export async function resolveChapterScope(
     ok: true,
     scope: {
       chapterId,
+      title: chapter.title,
       groupIds: [routedGroup],
       remote: section
         ? { documentIds: [outline.kbDocumentId], section: section.id }

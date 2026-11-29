@@ -239,6 +239,7 @@ describe("resolveChapterScope — the owner's chapter (positive control)", () =>
       ok: true,
       scope: {
         chapterId: "d_ipa7:bab-2",
+        title: expect.any(String),
         groupIds: ["g_ipa7"],
         remote: { documentIds: ["kbdoc-ipa7"], section: "s5" },
       },
@@ -348,5 +349,34 @@ describe("resolveChapterScope — other errors", () => {
     } finally {
       KB_DOCS.d_ipa7 = { id: "kbdoc-ipa7", kb: "kb-ipa7" }
     }
+  })
+})
+
+describe("chapter overview requests", () => {
+  const scope = {
+    chapterId: "doc1:bab-2",
+    title: "Usaha dan Pesawat Sederhana",
+    groupIds: ["g1"],
+    remote: { documentIds: ["kb1"] as [string], pageRange: { start: 94, end: 123 } },
+  }
+
+  it("puts the chapter title in front of a request about the chapter as a whole", async () => {
+    const { chapterRetrievalQuery, isChapterOverviewRequest } = await import("@/features/agent-api/chapter-scope")
+    for (const q of ["Jelaskan materi utama bab ini", "rangkum bab ini", "ajari aku", "Ringkasan materi ini dong", "summarize this chapter"]) {
+      expect(isChapterOverviewRequest(q)).toBe(true)
+      expect(chapterRetrievalQuery(scope, q, q)).toBe(`Usaha dan Pesawat Sederhana. ${q}`)
+    }
+  })
+
+  it("searches a specific or off-topic question as sent, so the grounding gate still applies", async () => {
+    const { chapterRetrievalQuery } = await import("@/features/agent-api/chapter-scope")
+    for (const q of ["apa itu tuas?", "resep nasi goreng", "siapa presiden pertama indonesia"]) {
+      expect(chapterRetrievalQuery(scope, q, q)).toBe(q)
+    }
+  })
+
+  it("leaves a request without a chapter alone", async () => {
+    const { chapterRetrievalQuery } = await import("@/features/agent-api/chapter-scope")
+    expect(chapterRetrievalQuery(undefined, "rangkum bab ini", "rangkum bab ini")).toBe("rangkum bab ini")
   })
 })

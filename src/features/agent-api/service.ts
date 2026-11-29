@@ -18,7 +18,7 @@ import {
 } from "@/lib/rag"
 import { retrieveForGroups } from "./kb-retrieval"
 import { ChapterScopeUnavailableError } from "./chapter-scope-error"
-import { resolveChapterScope, type ChapterScope } from "./chapter-scope"
+import { chapterRetrievalQuery, resolveChapterScope, type ChapterScope } from "./chapter-scope"
 import {
   scoreSources,
   type ChunkLike,
@@ -598,7 +598,7 @@ export async function runV1ChatCompletion(
       // is honoured: passing `true` here overrode a deployment that had
       // switched the entity arm off because its corpus has no entity graph.
       let { result: hybridResult, groundedMinScore } = await retrieveForGroups(
-        userQuery,
+        chapterRetrievalQuery(chapterScope, rawUserQuery, userQuery),
         chapterScope
           ? {
               groupIds: chapterScope.groupIds,
