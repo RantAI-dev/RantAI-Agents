@@ -17,6 +17,9 @@ export interface Grounding {
   /** The subject retrieval was narrowed to when the request named none
    *  (auto-mapel.ts); absent otherwise. */
   mapel?: string
+  /** The chapter retrieval was scoped to, when the request sent `chapter`
+   *  (chapter-scope.ts); absent otherwise. */
+  chapter?: string
 }
 
 export function groundingThreshold(env: Record<string, string | undefined> = process.env): number {

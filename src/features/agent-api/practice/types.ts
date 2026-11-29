@@ -46,6 +46,13 @@ export const PracticeGenerateSchema = z
      * `knowledge_base_ids`.
      */
     mapel: z.string().trim().min(1).max(100).optional(),
+    /**
+     * Generate only from one chapter of one book: the `id` of an entry from
+     * GET /api/v1/mapel/chapters (`<documentId>:bab-<number>` or
+     * `<documentId>:p<page>`). Must be a chapter of a book this request may
+     * read; anything else is a 400. Omit it for today's behaviour.
+     */
+    chapter: z.string().trim().min(1).max(120).optional(),
   })
   .refine((v) => Boolean(v.topic) || Boolean(v.topics?.length), {
     message: "Send `topics` (one or more) or `topic`.",

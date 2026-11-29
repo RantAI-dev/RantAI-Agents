@@ -41,6 +41,62 @@ export interface RemoteHybridOptions {
   /** rantai-kb knowledge base ids to search (from the route table only). */
   remoteKbIds: string[]
   maxChunks?: number
+  /**
+   * Narrow the search to one part of one rantai-kb document (the v1 API's
+   * optional `chapter`, resolved by features/agent-api/chapter-scope.ts —
+   * never taken from request input directly). rantai-kb 1.0.2 search
+   * fields: `documentIds` (it only narrows the key's visible scope), plus
+   * at most one of `section` (a `/structure` `sections[].id`) or
+   * `pageRange` (inclusive, 0-based). Both of the latter require exactly
+   * one document id; the server answers 400 otherwise.
+   */
+  scope?: RemoteSearchScope
+}
+
+export interface RemoteSearchScope {
+  documentIds: [string]
+  section?: string
+  pageRange?: { start: number; end: number }
+}
+
+/**
+ * `maxPerDocument` for every remote search, from KB_REMOTE_MAX_PER_DOCUMENT.
+ * Unset, blank, non-integer or out of rantai-kb's accepted 1..50 ⇒ null and
+ * the field is not sent (the server's own KB_MAX_PER_DOCUMENT default, off
+ * unless configured there, applies — today's behaviour). A value above 50
+ * is a 400 on the server, so it is dropped here rather than breaking every
+ * search.
+ */
+export function remoteMaxPerDocument(env: Record<string, string | undefined> = process.env): number | null {
+  const raw = env.KB_REMOTE_MAX_PER_DOCUMENT?.trim()
+  if (!raw || !/^\d+$/.test(raw)) return null
+  const n = Number(raw)
+  return n >= 1 && n <= 50 ? n : null
+}
+
+/**
+ * The JSON body of one `/v1/search`. Exported for tests: the request
+ * contract (which optional fields are sent, and when) lives here alone.
+ *
+ * The per-document cap is not sent on a single-document (chapter) search:
+ * there every hit comes from that one document, so a cap of N would simply
+ * cut the answer to N chunks.
+ */
+export function searchBody(
+  query: string,
+  options: RemoteHybridOptions,
+  env: Record<string, string | undefined> = process.env,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = { query, knowledgeBaseIds: options.remoteKbIds }
+  if (options.maxChunks !== undefined) body.maxChunks = options.maxChunks
+  const cap = remoteMaxPerDocument(env)
+  if (cap !== null && !options.scope) body.maxPerDocument = cap
+  if (options.scope) {
+    body.documentIds = [...options.scope.documentIds]
+    if (options.scope.section) body.section = options.scope.section
+    else if (options.scope.pageRange) body.pageRange = { ...options.scope.pageRange }
+  }
+  return body
 }
 
 /** The remote answer in the old engine's shape, plus the fields only the
@@ -227,11 +283,7 @@ export async function remoteHybridRetrieve(
   const cfg = remoteKbConfig()
   if (!cfg) throw new Error("KB remote routing is not configured (KB_REMOTE_URL / KB_REMOTE_API_KEY)")
 
-  const body: Record<string, unknown> = {
-    query,
-    knowledgeBaseIds: options.remoteKbIds,
-  }
-  if (options.maxChunks !== undefined) body.maxChunks = options.maxChunks
+  const body = searchBody(query, options)
 
   const response = await remoteRequest<KbSearchResponseDto>("/v1/search", {
     method: "POST",
@@ -408,11 +460,7 @@ export async function remoteHybridRetrieveMultiQuery(
   const cfg = remoteKbConfig()
   if (!cfg) throw new Error("KB remote routing is not configured (KB_REMOTE_URL / KB_REMOTE_API_KEY)")
 
-  const body = (q: string): Record<string, unknown> => {
-    const b: Record<string, unknown> = { query: q, knowledgeBaseIds: options.remoteKbIds }
-    if (options.maxChunks !== undefined) b.maxChunks = options.maxChunks
-    return b
-  }
+  const body = (q: string): Record<string, unknown> => searchBody(q, options)
 
   const [original, english] = await Promise.allSettled([
     remoteRequest<KbSearchResponseDto>("/v1/search", {

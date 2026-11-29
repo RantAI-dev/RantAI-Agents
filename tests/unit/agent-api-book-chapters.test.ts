@@ -71,6 +71,17 @@ vi.mock("@/features/agent-api/chunk-texts", () => ({
 const remoteDocumentTextsMock = vi.fn()
 vi.mock("@/lib/kb-client/remote-structure", () => ({
   remoteDocumentTexts: (...a: unknown[]) => remoteDocumentTextsMock(...a),
+  // Bound by chapter-scope.ts and never called here. bun's vi.mock registry
+  // is process-global, so this stub outlives the file: it passes through to
+  // the REAL module (query-busted specifier, the agent-api-uat-chat pattern)
+  // so a later file's chapter-scope tests are not answered by a stub.
+  remoteDocumentOutline: (...a: unknown[]) => {
+    // A variable specifier: tsc cannot resolve the "?real" query form.
+    const real: string = "../../src/lib/kb-client/remote-structure.ts?real=book-chapters"
+    return import(/* @vite-ignore */ real).then(
+      (m: { remoteDocumentOutline: (...x: unknown[]) => Promise<unknown> }) => m.remoteDocumentOutline(...a),
+    )
+  },
 }))
 
 import { GET as chaptersRoute } from "@/app/api/v1/mapel/chapters/route"
@@ -80,6 +91,11 @@ import {
   bookChaptersInForce,
   __resetBookChaptersCacheForTests,
 } from "@/lib/kb-client/book-chapters"
+
+/** The chapter list without the additive `id` field (2026-11-29), so these
+ *  assertions keep pinning the pre-existing shape; ids are asserted
+ *  explicitly where they matter. */
+const withoutIds = (data: Array<Record<string, unknown>>) => data.map(({ id: _id, ...rest }) => rest)
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
@@ -341,7 +357,7 @@ describe("GET /api/v1/mapel/chapters with a precomputed file", () => {
     const { status, body } = await getJson()
 
     expect(status).toBe(200)
-    expect(body.data).toEqual([
+    expect(withoutIds(body.data)).toEqual([
       ...FROM_PRE_A,
       {
         title: "Suhu dan Kalor",
@@ -373,7 +389,7 @@ describe("GET /api/v1/mapel/chapters with a precomputed file", () => {
     const { status, body } = await getJson()
 
     expect(status).toBe(200)
-    expect(body.data).toEqual([
+    expect(withoutIds(body.data)).toEqual([
       ...FROM_PRE_A,
       {
         title: "Suhu dari PDF",
@@ -412,7 +428,7 @@ describe("GET /api/v1/mapel/chapters with a precomputed file", () => {
     const { status, body } = await getJson()
 
     expect(status).toBe(200)
-    expect(body.data).toEqual([
+    expect(withoutIds(body.data)).toEqual([
       {
         title: "Materi doc-ipa-a",
         number: 1,

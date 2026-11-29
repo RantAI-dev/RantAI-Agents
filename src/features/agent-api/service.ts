@@ -17,6 +17,8 @@ import {
   formatHybridContextForPrompt,
 } from "@/lib/rag"
 import { retrieveForGroups } from "./kb-retrieval"
+import { ChapterScopeUnavailableError } from "./chapter-scope-error"
+import { resolveChapterScope, type ChapterScope } from "./chapter-scope"
 import {
   scoreSources,
   type ChunkLike,
@@ -489,6 +491,16 @@ export async function runV1ChatCompletion(
   // True when an ungrounded answer was refused: no context, sources, or
   // inline figures reach the model or the response (UAT issue 3).
   let ungroundedRefused = false
+  // `chapter` narrows knowledge-base retrieval; on an assistant that does
+  // not retrieve it could only be ignored, and an ignored scope is refused.
+  if (input.chapter && !assistant.useKnowledgeBase) {
+    return new Response(
+      JSON.stringify({
+        error: { message: "This assistant does not use a knowledge base, so `chapter` cannot be applied.", type: "invalid_request_error", code: "chapter_not_supported" },
+      }),
+      { status: 400, headers: { "Content-Type": "application/json" } },
+    )
+  }
   if (assistant.useKnowledgeBase && rawUserQuery) {
     try {
       // A subject is a friendlier way to say "this one knowledge base". Sending
@@ -525,6 +537,20 @@ export async function runV1ChatCompletion(
         )
       }
       const groupIds = resolved.ids
+
+      // Optional chapter scope, resolved inside the scope just computed: a
+      // chapter of a book this request may not read is a 400, never searched.
+      let chapterScope: ChapterScope | undefined
+      if (input.chapter) {
+        const scoped = await resolveChapterScope(input.chapter, groupIds, input.mapel)
+        if (!scoped.ok) {
+          return new Response(
+            JSON.stringify({ error: { message: scoped.message, type: scoped.type, code: scoped.code } }),
+            { status: scoped.status, headers: { "Content-Type": "application/json" } },
+          )
+        }
+        chapterScope = scoped.scope
+      }
 
       // Directory listing — same as chat-public; gives the model the full doc
       // inventory for enumerate-style queries without burning chunks on it.
@@ -571,16 +597,25 @@ export async function runV1ChatCompletion(
       // enableEntitySearch is left to its default so KB_ENTITY_SEARCH_ENABLED
       // is honoured: passing `true` here overrode a deployment that had
       // switched the entity arm off because its corpus has no entity graph.
-      let { result: hybridResult, groundedMinScore } = await retrieveForGroups(userQuery, {
-        groupIds,
-        organizationId: assistant.organizationId ?? undefined,
-      })
+      let { result: hybridResult, groundedMinScore } = await retrieveForGroups(
+        userQuery,
+        chapterScope
+          ? {
+              groupIds: chapterScope.groupIds,
+              organizationId: assistant.organizationId ?? undefined,
+              scope: chapterScope.remote,
+            }
+          : {
+              groupIds,
+              organizationId: assistant.organizationId ?? undefined,
+            },
+      )
 
       // No subject named: when the grade-wide results clearly belong to one
       // subject, search again inside that subject alone so the excerpts and
       // sources are one book's (auto-mapel.ts). Evidence only, no model call.
       let autoMapel: string | undefined
-      if (!input.mapel && !input.knowledge_base_ids?.length && autoMapelEnabled() && hybridResult.results.length > 0) {
+      if (!input.mapel && !input.knowledge_base_ids?.length && !chapterScope && autoMapelEnabled() && hybridResult.results.length > 0) {
         try {
           const available = await listMapelForAssistant(assistant)
           if (available.length > 1) {
@@ -616,6 +651,7 @@ export async function runV1ChatCompletion(
       grounding = {
         ...groundingOf(hybridResult.results.map((r) => r.vectorScore), groundedMinScore),
         ...(autoMapel ? { mapel: autoMapel } : {}),
+        ...(chapterScope ? { chapter: chapterScope.chapterId } : {}),
       }
       if (hybridResult.context) {
         const applied = applyGroundingGate({
@@ -637,7 +673,10 @@ export async function runV1ChatCompletion(
           vlmResults = hybridResult.results
           console.log(`[V1 API] RAG hybrid: ${hybridResult.results.length} chunks`)
         }
-      } else {
+      } else if (!chapterScope) {
+        // Vector-only fallback of the old engine: it cannot narrow to a
+        // chapter, so a chapter-scoped search that found nothing stays
+        // empty (ungrounded) instead of widening to the whole subject.
         const retrievalResult = await smartRetrieve(userQuery, {
           minSimilarity: 0.30,
           groupIds,
@@ -675,6 +714,22 @@ export async function runV1ChatCompletion(
         await attachPageUrls(ragSources, { organizationId: assistant.organizationId ?? null })
       }
     } catch (error) {
+      if (error instanceof ChapterScopeUnavailableError || input.chapter) {
+        // A chapter was asked for and could not be searched: answering from
+        // no context (or the whole subject) would ignore the request.
+        const reason = error instanceof Error ? error.message : String(error)
+        console.warn(`[V1 API] chapter-scoped retrieval unavailable: ${reason.slice(0, 200)}`)
+        return new Response(
+          JSON.stringify({
+            error: {
+              message: "The knowledge base is temporarily unavailable for chapter-scoped requests. Retry, or send the request without `chapter`.",
+              type: "server_error",
+              code: "chapter_unavailable",
+            },
+          }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        )
+      }
       console.error("[V1 API] RAG retrieval error:", error)
       // Continue without RAG context — graceful degradation
     }

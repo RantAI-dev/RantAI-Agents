@@ -18,7 +18,7 @@
  * service.ts binds the real ones, so the system-prompt assertions see
  * production text.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest"
 
 // ── module mocks ─────────────────────────────────────────────────────────────
 // Factories only create deferred wrappers (the vi.fn()s are dereferenced at
@@ -28,6 +28,7 @@ const assistantFindUnique = vi.fn()
 const workflowFindFirst = vi.fn()
 const documentFindMany = vi.fn()
 const documentFindUnique = vi.fn()
+const documentFindFirst = vi.fn()
 const agentApiKeyUpdate = vi.fn()
 const knowledgeGroupFindMany = vi.fn()
 
@@ -38,6 +39,7 @@ vi.mock("@/lib/prisma", () => ({
     document: {
       findMany: (...a: unknown[]) => documentFindMany(...a),
       findUnique: (...a: unknown[]) => documentFindUnique(...a),
+      findFirst: (...a: unknown[]) => documentFindFirst(...a),
     },
     knowledgeBaseGroup: { findMany: (...a: unknown[]) => knowledgeGroupFindMany(...a) },
     agentApiKey: { update: (...a: unknown[]) => agentApiKeyUpdate(...a) },
@@ -134,6 +136,12 @@ import {
 } from "@/features/agent-api/source-links"
 import { GET as sourcePageRoute } from "@/app/api/v1/sources/page/route"
 import type { HybridRetrievalResult } from "@/lib/rag/retriever"
+import { mkdtempSync, rmSync, writeFileSync } from "fs"
+import { tmpdir } from "os"
+import { join } from "path"
+import { __resetRemoteRouteCacheForTests } from "@/lib/kb-client/routing"
+import { __resetBookChaptersCacheForTests } from "@/lib/kb-client/book-chapters"
+import { __resetChapterScopeCacheForTests } from "@/features/agent-api/chapter-scope"
 // ── fixtures ────────────────────────────────────────────────────────────────
 
 const AUTH = {
@@ -240,6 +248,7 @@ function llmResult(deltas: string[]) {
 interface ChatOptions {
   stream?: boolean
   sources?: "cited" | "all"
+  chapter?: string
 }
 
 /** The auth object runV1ChatCompletion expects (service.ts AuthResult). */
@@ -251,6 +260,7 @@ async function chat(over: ChatOptions = {}): Promise<Response> {
     messages: [{ role: "user", content: "apa itu energi?" }],
     stream: over.stream ?? false,
     sources: over.sources ?? "cited",
+    ...(over.chapter ? { chapter: over.chapter } : {}),
   })
 }
 
@@ -279,6 +289,8 @@ const ENV_KEYS = [
   "KB_STANDALONE_QUERY_ENABLED",
   "KB_REMOTE_URL",
   "KB_REMOTE_API_KEY",
+  "KB_REMOTE_ROUTES_FILE",
+  "KB_CHAPTERS_FILE",
 ] as const
 const savedEnv: Record<string, string | undefined> = {}
 let realFetch: typeof fetch
@@ -303,6 +315,8 @@ beforeEach(() => {
   documentFindMany.mockResolvedValue([])
   documentFindUnique.mockReset()
   documentFindUnique.mockResolvedValue(null)
+  documentFindFirst.mockReset()
+  documentFindFirst.mockResolvedValue(null)
   agentApiKeyUpdate.mockReset()
   agentApiKeyUpdate.mockResolvedValue({})
   knowledgeGroupFindMany.mockReset()
@@ -944,5 +958,117 @@ describe("ungrounded SSE (issue 3, streaming shape)", () => {
     expect(finalFrame.sources).toEqual([])
     expect(finalFrame.grounded).toBe(false)
     logSpy.mockRestore()
+  })
+})
+
+// ── chapter scope wiring (2026-11-29) ──────────────────────────────────────
+//
+// The resolver itself is covered in agent-api-chapter-scope.test.ts; these
+// pin the chat path's use of it: a refused chapter is answered before any
+// retrieval or model call, and the owner's chapter reaches retrieval as a
+// scope and comes back in the response.
+
+describe("chapter scope on the chat path", () => {
+  const dir = mkdtempSync(join(tmpdir(), "uat-chapter-"))
+  const routesFile = join(dir, "routes.json")
+  const chaptersFile = join(dir, "chapters.json")
+  writeFileSync(routesFile, JSON.stringify({ version: 1, routes: { grp_ipa: { remoteKbId: "kb-ipa", enabled: true } } }))
+  writeFileSync(
+    chaptersFile,
+    JSON.stringify({
+      version: 1,
+      books: {
+        doc_ipa: {
+          chapters: [
+            { number: 1, title: "Hakikat Ilmu Sains", page: 8 },
+            { number: 2, title: "Zat dan Perubahannya", page: 30 },
+          ],
+        },
+      },
+    }),
+  )
+
+  /** Where-aware: the owner's book is only visible through grp_ipa. */
+  function scopedDocuments(): void {
+    documentFindFirst.mockImplementation(async (args: { where: { id: string; groups: { some: { groupId: { in: string[] } } } } }) =>
+      args.where.id === "doc_ipa" && args.where.groups.some.groupId.in.includes("grp_ipa")
+        ? { id: "doc_ipa", title: "IPA Kelas 7", s3Key: null, fileType: "pdf", updatedAt: new Date(0), groups: [{ groupId: "grp_ipa" }] }
+        : null,
+    )
+  }
+
+  function remoteKb(): void {
+    process.env.KB_REMOTE_URL = "http://kb.test"
+    process.env.KB_REMOTE_API_KEY = "kb-test-key"
+    process.env.KB_REMOTE_ROUTES_FILE = routesFile
+    process.env.KB_CHAPTERS_FILE = chaptersFile
+    __resetRemoteRouteCacheForTests()
+    __resetBookChaptersCacheForTests()
+    __resetChapterScopeCacheForTests()
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = new URL(String(input))
+      if (url.pathname === "/v1/documents") {
+        return new Response(JSON.stringify({ documents: [{ id: "kbdoc-ipa", knowledgeBaseIds: ["kb-ipa"] }] }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ pages: Array.from({ length: 60 }, (_, i) => ({ number: i })), sections: [] }), {
+        status: 200,
+      })
+    }) as unknown as typeof fetch
+  }
+
+  afterEach(() => {
+    // The env is restored by the file's afterEach; drop what the caches read
+    // from it so no later test (or file, under bun) sees this routing.
+    __resetRemoteRouteCacheForTests()
+    __resetBookChaptersCacheForTests()
+    __resetChapterScopeCacheForTests()
+  })
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it("the owner's chapter is searched as a scope and echoed in the response (positive control)", async () => {
+    remoteKb()
+    scopedDocuments()
+    retrieveForGroupsMock.mockResolvedValue(
+      routedRetrieval([{ title: "IPA Kelas 7", section: null, docId: "doc_ipa", page: 31, score: 0.9 }]),
+    )
+    streamTextMock.mockImplementation(() => llmResult(["Zat adalah materi [1]."]))
+
+    const res = await chat({ chapter: "doc_ipa:bab-1" })
+    expect(res.status).toBe(200)
+    const body = await json(res)
+
+    expect(retrieveForGroupsMock).toHaveBeenCalledTimes(1)
+    expect(retrieveForGroupsMock.mock.calls[0][1]).toMatchObject({
+      groupIds: ["grp_ipa"],
+      scope: { documentIds: ["kbdoc-ipa"], pageRange: { start: 8, end: 29 } },
+    })
+    expect(body.chapter).toBe("doc_ipa:bab-1")
+    expect(body.grounded).toBe(true)
+  })
+
+  it("a chapter outside the assistant's books is a 400, with no retrieval and no model call", async () => {
+    remoteKb()
+    scopedDocuments()
+    const res = await chat({ chapter: "doc_kelas8:bab-1" })
+    expect(res.status).toBe(400)
+    expect((await json(res)).error).toMatchObject({ type: "invalid_request_error", code: "unknown_chapter" })
+    expect(retrieveForGroupsMock).not.toHaveBeenCalled()
+    expect(streamTextMock).not.toHaveBeenCalled()
+  })
+
+  it("a malformed chapter is a 400 invalid_chapter", async () => {
+    const res = await chat({ chapter: "bab-1" })
+    expect(res.status).toBe(400)
+    expect((await json(res)).error).toMatchObject({ code: "invalid_chapter" })
+    expect(retrieveForGroupsMock).not.toHaveBeenCalled()
+  })
+
+  it("a request without chapter is unchanged: no lookup, no chapter field", async () => {
+    retrieveForGroupsMock.mockResolvedValue(routedRetrieval([{ title: "Buku IPA", docId: "doc-1", page: 2, score: 0.9 }]))
+    streamTextMock.mockImplementation(() => llmResult(["Energi [1]."]))
+    const body = await json(await chat())
+    expect(documentFindFirst).not.toHaveBeenCalled()
+    expect(retrieveForGroupsMock.mock.calls[0][1]).not.toHaveProperty("scope")
+    expect(body).not.toHaveProperty("chapter")
   })
 })

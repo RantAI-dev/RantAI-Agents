@@ -36,6 +36,15 @@ export const V1ChatCompletionSchema = z.object({
    */
   mapel: z.string().trim().min(1).max(100).optional(),
   /**
+   * Search only inside one chapter of one book: the `id` of an entry from
+   * GET /api/v1/mapel/chapters (`<documentId>:bab-<number>`, or
+   * `<documentId>:p<page>`). The chapter must belong to a book this request
+   * may already read (its `mapel` / `knowledge_base_ids` / the assistant's
+   * own set); anything else is a 400, never an unscoped search. Omit it and
+   * retrieval is exactly as before. See chapter-scope.ts.
+   */
+  chapter: z.string().trim().min(1).max(120).optional(),
+  /**
    * Send the images an answer cites in the same response.
    *
    * An answer points at a book figure with `[figure:N]`. By default the client

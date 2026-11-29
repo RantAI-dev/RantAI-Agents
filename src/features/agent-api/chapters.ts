@@ -49,6 +49,15 @@ import { LruCache } from "@/lib/rag/lru-cache"
 
 /** One chapter in the wire shape of /api/v1/mapel/chapters. */
 export interface Chapter {
+  /**
+   * The value a chat or practice request sends as `chapter` to search
+   * inside this chapter (chapter-scope.ts): `<documentId>:bab-<number>`,
+   * or `<documentId>:p<page>` when the source names no number. Absent when
+   * the chapter has neither a number nor a page — it cannot be scoped.
+   * Added on the wire only (never cached or written to the sidecar), so
+   * the shape every existing client reads is unchanged apart from it.
+   */
+  id?: string
   title: string
   /** Chapter number parsed from the heading/outline title, null when the
    *  source names no number (roman numerals are converted). */
@@ -75,8 +84,35 @@ export type ChaptersResult =
   | { ok: true; body: ChaptersBody }
   | { ok: false; status: number; message: string; type: string }
 
+/**
+ * The `chapter` id of a chapter, or undefined when it cannot be scoped.
+ * The number form wins: it survives a re-scan that moves a chapter's page.
+ */
+export function chapterIdOf(c: Pick<Chapter, "documentId" | "number" | "page">): string | undefined {
+  if (c.number !== null && Number.isInteger(c.number) && c.number > 0) return `${c.documentId}:bab-${c.number}`
+  if (c.page !== null && Number.isInteger(c.page) && c.page >= 0) return `${c.documentId}:p${c.page}`
+  return undefined
+}
+
+/**
+ * One document's chapters with their `id`s. A chapter number that repeats
+ * inside the book keeps `bab-N` on its first occurrence only; later ones
+ * take the page form, so every id names one chapter — the same rule
+ * chapter-scope.ts resolves with (first chapter carrying the number).
+ */
+export function withChapterIds(chapters: Chapter[]): Chapter[] {
+  const seen = new Set<string>()
+  return chapters.map((c) => {
+    let id = chapterIdOf(c)
+    if (id && seen.has(id)) id = chapterIdOf({ ...c, number: null })
+    if (!id || seen.has(id)) return c
+    seen.add(id)
+    return { id, ...c }
+  })
+}
+
 /** The document fields the chapter sources read. */
-interface DocumentRow {
+export interface DocumentRow {
   id: string
   title: string
   s3Key: string | null
@@ -427,7 +463,7 @@ function writeSidecar(doc: DocumentRow, chapters: Chapter[]): void {
  * source (each failure falls to the next, one warn line each — a broken
  * source must not break the route), cached in both layers.
  */
-async function chaptersForDocument(doc: DocumentRow, route: RemoteRoute | null): Promise<Chapter[]> {
+export async function chaptersForDocument(doc: DocumentRow, route: RemoteRoute | null): Promise<Chapter[]> {
   // Source 0. Checked before the LRU as well: a book covered by the file must
   // never touch S3 (sidecar), the PDF outline, the KB or the chunk store.
   const precomputed = bookChaptersInForce().get(doc.id)
@@ -539,7 +575,7 @@ export async function chaptersForAssistantMapel(
   const docs = await documentsInGroups(picked.ids)
   const data: Chapter[] = []
   for (const doc of docs) {
-    data.push(...(await chaptersForDocument(doc, route)))
+    data.push(...withChapterIds(await chaptersForDocument(doc, route)))
   }
   return {
     ok: true,

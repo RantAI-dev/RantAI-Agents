@@ -19,6 +19,8 @@
  */
 import { prisma } from "@/lib/prisma"
 import { retrieveForGroups } from "../kb-retrieval"
+import { ChapterScopeUnavailableError } from "../chapter-scope-error"
+import { resolveChapterScope, type ChapterScope } from "../chapter-scope"
 import { generateText } from "ai"
 import { getChatProvider, resolveModelId } from "@/lib/llm/provider"
 import { resolveRequestedGroupIds } from "../service"
@@ -156,14 +158,17 @@ async function materiLabels(questions: string[], topic: string, signal?: AbortSi
  */
 async function topicMaterial(
   topic: string,
-  scope: { groupIds: string[]; organizationId: string | null },
+  scope: { groupIds: string[]; organizationId: string | null; chapter?: ChapterScope },
 ): Promise<TopicMaterial | null> {
   // Retrieval goes through the same per-KB router as chat: a knowledge base
   // the route table switched is served by rantai-kb (with the route's
   // grounding threshold), everything else by the in-process engine as before.
+  // With a resolved `chapter`, the search runs inside that chapter only
+  // (chapter-scope.ts) and has no unscoped fallback.
   const { result: retrieved, groundedMinScore } = await retrieveForGroups(topic, {
-    groupIds: scope.groupIds,
+    groupIds: scope.chapter ? scope.chapter.groupIds : scope.groupIds,
     organizationId: scope.organizationId ?? undefined,
+    ...(scope.chapter ? { scope: scope.chapter.remote } : {}),
   })
   const prose = retrieved.results.filter((r) => r.chunkType !== "figure" && r.content.trim().length >= MIN_CHUNK_CHARS)
   // The same threshold the chat path reports `grounded` with, so one
@@ -269,6 +274,14 @@ async function generatePracticeSet(
     }
     const groupIds = resolved.ids
 
+    // Optional chapter scope, resolved inside the scope just computed.
+    let chapterScope: ChapterScope | undefined
+    if (input.chapter) {
+      const scoped = await resolveChapterScope(input.chapter, groupIds, input.mapel)
+      if (!scoped.ok) return exit(scoped.status, scoped.message, scoped.type, scoped.code)
+      chapterScope = scoped.scope
+    }
+
     const practiceEndpoint = await resolveEndpoint(practiceModel())
     if (!practiceEndpoint) {
       return exit(503, `Practice generation is not configured: no provider serves the model "${practiceModel()}".`, "server_error", "practice_model_unavailable")
@@ -283,9 +296,22 @@ async function generatePracticeSet(
     // the request fails only when every topic does.
     emit({ stage: "retrieval", delivered: 0, adapter_calls: 0 })
     const retrievalStart = Date.now()
-    const materials = await Promise.all(
-      topics.map((t) => topicMaterial(t, { groupIds, organizationId: assistant.organizationId })),
-    )
+    let materials: Array<TopicMaterial | null>
+    try {
+      materials = await Promise.all(
+        topics.map((t) =>
+          topicMaterial(t, { groupIds, organizationId: assistant.organizationId, chapter: chapterScope }),
+        ),
+      )
+    } catch (err) {
+      if (!(err instanceof ChapterScopeUnavailableError)) throw err
+      return exit(
+        503,
+        "The knowledge base is temporarily unavailable for chapter-scoped requests. Retry, or send the request without `chapter`.",
+        "server_error",
+        "chapter_unavailable",
+      )
+    }
     st.retrievalMs = Date.now() - retrievalStart
     const covered = materials.filter((m): m is TopicMaterial => m !== null && m.passages.length > 0)
     st.skipped = topics.filter((_, i) => !materials[i] || materials[i]!.passages.length === 0).length

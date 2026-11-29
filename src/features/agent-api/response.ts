@@ -163,6 +163,7 @@ export function createSSEStreamResponse(
           // Present only when retrieval ran; see grounding.ts.
           ...(grounding && { grounded: grounding.grounded, retrieval_score: grounding.retrieval_score }),
           ...(grounding?.mapel && { mapel: grounding.mapel }),
+          ...(grounding?.chapter && { chapter: grounding.chapter }),
         })
         controller.enqueue(encoder.encode(`data: ${finalData}\n\n`))
 
@@ -292,6 +293,7 @@ export async function createJsonResponse(
     // Present only when retrieval ran; see grounding.ts.
     ...(grounding && { grounded: grounding.grounded, retrieval_score: grounding.retrieval_score }),
     ...(grounding?.mapel && { mapel: grounding.mapel }),
+    ...(grounding?.chapter && { chapter: grounding.chapter }),
     // Images for the `[figure:N]` tags in the answer, only when the request
     // asked for them. Absent rather than empty otherwise, so the default body
     // is byte-for-byte what it was.

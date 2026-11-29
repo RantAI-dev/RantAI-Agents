@@ -79,6 +79,17 @@ vi.mock("@/features/agent-api/chunk-texts", () => ({
 const remoteDocumentTextsMock = vi.fn()
 vi.mock("@/lib/kb-client/remote-structure", () => ({
   remoteDocumentTexts: (...a: unknown[]) => remoteDocumentTextsMock(...a),
+  // Bound by chapter-scope.ts and never called here. bun's vi.mock registry
+  // is process-global, so this stub outlives the file: it passes through to
+  // the REAL module (query-busted specifier, the agent-api-uat-chat pattern)
+  // so a later file's chapter-scope tests are not answered by a stub.
+  remoteDocumentOutline: (...a: unknown[]) => {
+    // A variable specifier: tsc cannot resolve the "?real" query form.
+    const real: string = "../../src/lib/kb-client/remote-structure.ts?real=chapters"
+    return import(/* @vite-ignore */ real).then(
+      (m: { remoteDocumentOutline: (...x: unknown[]) => Promise<unknown> }) => m.remoteDocumentOutline(...a),
+    )
+  },
 }))
 
 import { GET as chaptersRoute } from "@/app/api/v1/mapel/chapters/route"
@@ -88,6 +99,11 @@ import {
   __resetChaptersCacheForTests,
 } from "@/features/agent-api/chapters"
 import { __resetRemoteRouteCacheForTests } from "@/lib/kb-client/routing"
+
+/** The chapter list without the additive `id` field (2026-11-29), so these
+ *  assertions keep pinning the pre-existing shape; ids are asserted
+ *  explicitly where they matter. */
+const withoutIds = (data: Array<Record<string, unknown>>) => data.map(({ id: _id, ...rest }) => rest)
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
@@ -423,12 +439,21 @@ describe("GET /api/v1/mapel/chapters", () => {
     expect(status).toBe(200)
     expect(body.object).toBe("list")
     expect(body.mapel).toBe("IPA")
-    expect(body.data).toEqual([
+    expect(withoutIds(body.data)).toEqual([
       { title: "Pendahuluan", number: null, documentId: "doc-ipa-a", documentTitle: "Buku IPA VII A", page: 1 },
       { title: "Hakikat Ilmu Sains dan Metode Ilmiah", number: 1, documentId: "doc-ipa-a", documentTitle: "Buku IPA VII A", page: 3 },
       { title: "Klasifikasi Makhluk Hidup", number: 2, documentId: "doc-ipa-a", documentTitle: "Buku IPA VII A", page: 60 },
       { title: "Suhu, Kalor, dan Pemuaian", number: 1, documentId: "doc-ipa-b", documentTitle: "Buku IPA VII B", page: 41 },
       { title: "Zat dan Perubahannya", number: 2, documentId: "doc-ipa-b", documentTitle: "Buku IPA VII B", page: 88 },
+    ])
+    // The additive `id` a chat/practice request sends as `chapter`: the
+    // number form, or the page form for an unnumbered entry.
+    expect(body.data.map((c: { id?: string }) => c.id)).toEqual([
+      "doc-ipa-a:p1",
+      "doc-ipa-a:bab-1",
+      "doc-ipa-a:bab-2",
+      "doc-ipa-b:bab-1",
+      "doc-ipa-b:bab-2",
     ])
 
     // The cache earned its keep: a second call parses no PDF at all.
@@ -543,7 +568,7 @@ describe("GET /api/v1/mapel/chapters", () => {
     const { status, body } = await getJson("IPA")
 
     expect(status).toBe(200)
-    expect(body.data).toContainEqual({
+    expect(withoutIds(body.data)).toContainEqual({
       title: "Suhu, Kalor, dan Pemuaian",
       number: 3,
       documentId: "doc-ipa-a",
@@ -571,7 +596,7 @@ describe("GET /api/v1/mapel/chapters", () => {
     const { status, body } = await getJson("IPA")
 
     expect(status).toBe(200)
-    expect(body.data).toEqual([
+    expect(withoutIds(body.data)).toEqual([
       { title: "Objek IPA dan Pengamatannya", number: 1, documentId: "doc-ipa-a", documentTitle: "Buku IPA VII A", page: 5 },
       { title: "Pengamatan dan Percobaan", number: 2, documentId: "doc-ipa-a", documentTitle: "Buku IPA VII A", page: 21 },
       { title: "Klasifikasi Makhluk Hidup", number: 3, documentId: "doc-ipa-a", documentTitle: "Buku IPA VII A", page: 40 },
@@ -626,7 +651,7 @@ describe("GET /api/v1/mapel/chapters", () => {
   it("a subject with no documents answers 200 with an empty list", async () => {
     const { status, body } = await getJson("Matematika")
     expect(status).toBe(200)
-    expect(body.data).toEqual([])
+    expect(withoutIds(body.data)).toEqual([])
   })
 
   it("a book without a stored original still yields chapters from its chunks", async () => {
@@ -644,7 +669,7 @@ describe("GET /api/v1/mapel/chapters", () => {
     const { status, body } = await getJson("Matematika")
 
     expect(status).toBe(200)
-    expect(body.data).toEqual([
+    expect(withoutIds(body.data)).toEqual([
       { title: "Bilangan Bulat", number: 1, documentId: "doc-mtk", documentTitle: "Buku Matematika VII", page: 7 },
       { title: "Bilangan Pecahan", number: 2, documentId: "doc-mtk", documentTitle: "Buku Matematika VII", page: 44 },
     ])
@@ -678,7 +703,7 @@ describe("GET /api/v1/mapel/chapters on a rantai-kb-routed group", () => {
     const { status, body } = await getJson("IPA")
 
     expect(status).toBe(200)
-    expect(body.data).toEqual([
+    expect(withoutIds(body.data)).toEqual([
       { title: "Suhu dan Kalor", number: 1, documentId: "doc-ipa-a", documentTitle: "Buku IPA VII A", page: 10 },
       { title: "Zat dan Perubahannya", number: 2, documentId: "doc-ipa-a", documentTitle: "Buku IPA VII A", page: 55 },
     ])

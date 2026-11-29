@@ -6,7 +6,7 @@
  * No network: the adapter client, retrieval, prisma and the AI SDK's
  * generateText are all module-mocked before the service is imported.
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest"
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest"
 import type { TopicMaterial } from "@/features/agent-api/practice/engine"
 import type * as PracticeService from "@/features/agent-api/practice/service"
 import type * as PracticeEngine from "@/features/agent-api/practice/engine"
@@ -77,7 +77,17 @@ const retrieveForGroupsMock = async (query: string) => {
   }
 }
 
+/** Retrieval options seen by the mock, for the chapter-scope wiring tests. */
+const retrieveOptions: unknown[] = []
+/** Per-test document lookup for chapter-scope.ts; null = no book in scope. */
+let documentFindFirstImpl: (args: { where: { id: string; groups: { some: { groupId: { in: unknown[] } } } } }) => unknown =
+  () => null
+
 const prismaMock = {
+  document: {
+    findFirst: async (args: { where: { id: string; groups: { some: { groupId: { in: unknown[] } } } } }) =>
+      documentFindFirstImpl(args),
+  },
   assistant: {
     findUnique: async () => ({ organizationId: "org-1", knowledgeBaseGroupIds: ["kb-1", "kb-2"] }),
   },
@@ -130,7 +140,9 @@ beforeAll(async () => {
   mock.module("@/features/agent-api/kb-retrieval", () => ({
     ...realKbRetrieval,
     retrieveForGroups: (...args: Parameters<typeof realKbRetrieval.retrieveForGroups>) =>
-      kbRetrievalMockActive ? retrieveForGroupsMock(args[0]) : realKbRetrieval.retrieveForGroups(...args),
+      kbRetrievalMockActive
+        ? (retrieveOptions.push(args[1]), retrieveForGroupsMock(args[0]))
+        : realKbRetrieval.retrieveForGroups(...args),
   }))
   kbRetrievalMockActive = true
   mock.module("@/lib/prisma", () => ({ prisma: prismaMock }))
@@ -225,6 +237,8 @@ afterAll(() => {
 
 beforeEach(() => {
   adapterCalls.length = 0
+  retrieveOptions.length = 0
+  documentFindFirstImpl = () => null
   soalCounter = 0
   adapterOverride = null
   generateTextCalls = 0
@@ -559,5 +573,98 @@ describe("duplicate refill passage choice", () => {
     // The refill (last call) went to the passage without the round-1 accept.
     expect(seen[4]).toBe(seen[2])
     expect(seen[4]).not.toBe(seen[1])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Chapter scope (2026-11-29). The resolver is covered in
+// agent-api-chapter-scope.test.ts; these pin the practice path's use of it.
+// ---------------------------------------------------------------------------
+
+describe("chapter scope on practice/generate", () => {
+  const KEYS = ["KB_REMOTE_URL", "KB_REMOTE_API_KEY", "KB_REMOTE_ROUTES_FILE", "KB_CHAPTERS_FILE"] as const
+  const saved: Record<string, string | undefined> = {}
+  let dir = ""
+  let realFetch: typeof fetch
+
+  beforeEach(async () => {
+    const { mkdtempSync, writeFileSync } = await import("fs")
+    const { tmpdir } = await import("os")
+    const { join } = await import("path")
+    dir = mkdtempSync(join(tmpdir(), "practice-chapter-"))
+    writeFileSync(join(dir, "routes.json"), JSON.stringify({ version: 1, routes: { "kb-1": { remoteKbId: "kb-remote-1", enabled: true } } }))
+    writeFileSync(
+      join(dir, "chapters.json"),
+      JSON.stringify({ version: 1, books: { doc_ipa8: { chapters: [{ number: 1, title: "Sistem Pencernaan", page: 12 }, { number: 2, title: "Zat Aditif", page: 40 }] } } }),
+    )
+    for (const k of KEYS) saved[k] = process.env[k]
+    process.env.KB_REMOTE_URL = "http://kb.test"
+    process.env.KB_REMOTE_API_KEY = "kb-test-key"
+    process.env.KB_REMOTE_ROUTES_FILE = join(dir, "routes.json")
+    process.env.KB_CHAPTERS_FILE = join(dir, "chapters.json")
+    realFetch = globalThis.fetch
+    globalThis.fetch = (async (req: string | URL | Request) => {
+      const url = new URL(String(req))
+      if (url.pathname === "/v1/documents") {
+        return new Response(JSON.stringify({ documents: [{ id: "kbdoc-ipa8", knowledgeBaseIds: ["kb-remote-1"] }] }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ pages: [{ number: 0 }, { number: 99 }], sections: [] }), { status: 200 })
+    }) as unknown as typeof fetch
+    await resetChapterCaches()
+    // Where-aware: the book is visible only through the assistant's kb-1.
+    documentFindFirstImpl = (args) =>
+      args.where.id === "doc_ipa8" && args.where.groups.some.groupId.in.includes("kb-1")
+        ? { id: "doc_ipa8", title: "IPA Kelas 8", s3Key: null, fileType: "pdf", updatedAt: new Date(0), groups: [{ groupId: "kb-1" }] }
+        : null
+  })
+
+  afterEach(async () => {
+    for (const k of KEYS) {
+      if (saved[k] === undefined) delete process.env[k]
+      else process.env[k] = saved[k]
+    }
+    globalThis.fetch = realFetch
+    await resetChapterCaches()
+    const { rmSync } = await import("fs")
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  async function resetChapterCaches(): Promise<void> {
+    ;(await import("@/lib/kb-client/routing")).__resetRemoteRouteCacheForTests()
+    ;(await import("@/lib/kb-client/book-chapters")).__resetBookChaptersCacheForTests()
+    ;(await import("@/features/agent-api/chapter-scope")).__resetChapterScopeCacheForTests()
+  }
+
+  it("generates from the owner's chapter, every retrieval scoped to it (positive control)", async () => {
+    const res = await runPracticeGenerate(auth, input({ chapter: "doc_ipa8:bab-1" }))
+    expect(res.status).toBe(200)
+    expect(retrieveOptions.length).toBeGreaterThan(0)
+    for (const opts of retrieveOptions) {
+      expect(opts).toMatchObject({
+        groupIds: ["kb-1"],
+        scope: { documentIds: ["kbdoc-ipa8"], pageRange: { start: 12, end: 39 } },
+      })
+    }
+  })
+
+  it("refuses a chapter outside the assistant's books with 400, before retrieval or generation", async () => {
+    const res = await runPracticeGenerate(auth, input({ chapter: "doc_kelas9:bab-1" }))
+    expect(res.status).toBe(400)
+    const body = (await res.json()) as { error: { type: string; code: string } }
+    expect(body.error).toMatchObject({ type: "invalid_request_error", code: "unknown_chapter" })
+    expect(retrieveOptions).toHaveLength(0)
+    expect(adapterCalls).toHaveLength(0)
+  })
+
+  it("refuses a malformed chapter with 400 invalid_chapter", async () => {
+    const res = await runPracticeGenerate(auth, input({ chapter: "bab-1" }))
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_chapter")
+    expect(adapterCalls).toHaveLength(0)
+  })
+
+  it("accepts chapter in the request schema as optional", () => {
+    expect(PracticeGenerateSchema.safeParse(input({ chapter: "doc_ipa8:bab-1" })).success).toBe(true)
+    expect(PracticeGenerateSchema.safeParse(input()).success).toBe(true)
   })
 })

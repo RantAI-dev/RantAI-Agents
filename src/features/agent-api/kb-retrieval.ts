@@ -13,11 +13,18 @@
  * default from grounding.ts, which is what both call sites used before.
  */
 import { remoteKbConfig, resolveRemoteRoute } from "@/lib/kb-client/routing"
-import { remoteHybridRetrieve, remoteHybridRetrieveMultiQuery } from "@/lib/kb-client/remote-hybrid"
+import {
+  remoteHybridRetrieve,
+  remoteHybridRetrieveMultiQuery,
+  type RemoteSearchScope,
+} from "@/lib/kb-client/remote-hybrid"
 import type { HybridRetrievalResult } from "@/lib/rag/retriever"
 import { groundingThreshold } from "./grounding"
+import { ChapterScopeUnavailableError } from "./chapter-scope-error"
 import { expandToChildren } from "./subtree-route"
 import { multiqueryEnabled, translateQueryToEnglish } from "./query-rewrite"
+
+export { ChapterScopeUnavailableError }
 
 export interface RetrieveForGroupsOptions {
   /** The assistant's authorised knowledge-base group ids. Undefined means
@@ -25,6 +32,14 @@ export interface RetrieveForGroupsOptions {
   groupIds?: string[]
   organizationId?: string
   maxResults?: number
+  /**
+   * Search inside one part of one rantai-kb document (a request's resolved
+   * `chapter`, chapter-scope.ts). Only the remote engine can honour it, so
+   * with a scope there is NO fallback to the old engine: a route that is
+   * missing, or a remote that fails, throws ChapterScopeUnavailableError
+   * rather than answering from the whole subject.
+   */
+  scope?: RemoteSearchScope
 }
 
 /**
@@ -85,10 +100,15 @@ export async function retrieveForGroups(
   options: RetrieveForGroupsOptions = {},
 ): Promise<RoutedRetrieval> {
   let route = resolveRemoteRoute(options.groupIds)
+  if (options.scope && !route) {
+    // chapter-scope.ts only hands out a scope for a routed group; reaching
+    // here means the route was switched off in between. Never widen.
+    throw new ChapterScopeUnavailableError("chapter scope requested but the group is not routed to rantai-kb")
+  }
   // A grade group with no route of its own is searched through its subject
   // groups when they are all routed (subtree-route.ts): same scope, served
   // by rantai-kb instead of the old engine. Any failure keeps today's path.
-  if (!route && options.groupIds && options.groupIds.length > 0 && remoteKbConfig() !== null) {
+  if (!route && !options.scope && options.groupIds && options.groupIds.length > 0 && remoteKbConfig() !== null) {
     try {
       const expanded = await expandToChildren(
         options.groupIds,
@@ -132,6 +152,7 @@ export async function retrieveForGroups(
     const remoteOptions = {
       remoteKbIds: route.remoteKbIds,
       ...(options.maxResults !== undefined ? { maxChunks: options.maxResults } : {}),
+      ...(options.scope ? { scope: options.scope } : {}),
     }
     let remote: Awaited<ReturnType<typeof remoteHybridRetrieve>> & { bothSearched?: boolean }
     if (route.queryLanguage === "en" && multiqueryEnabled()) {
@@ -164,6 +185,12 @@ export async function retrieveForGroups(
     // holds every KB (switched ones too, until their local index is dropped),
     // so it answers instead. The reason is logged for the operator.
     const reason = err instanceof Error ? err.message : String(err)
+    if (options.scope) {
+      // The old engine cannot narrow to a chapter; answering from the whole
+      // subject would silently ignore what the caller asked for.
+      console.warn(`[kb-route] chapter-scoped search failed, no fallback: ${reason.slice(0, 200)}`)
+      throw new ChapterScopeUnavailableError(`chapter-scoped search failed: ${reason.slice(0, 200)}`)
+    }
     console.warn(`[kb-route] fallback: ${reason.slice(0, 200)}`)
 
     const result = (await oldEngine()) as RoutedHybridResult
