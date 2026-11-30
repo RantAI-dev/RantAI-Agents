@@ -34,6 +34,7 @@ import { prisma } from "@/lib/prisma"
 import { downloadFile } from "@/lib/s3"
 import { remoteKbConfig } from "@/lib/kb-client/routing"
 import { remoteAssetDownload } from "@/lib/kb-client/remote-hybrid"
+import { bseLinksForPage } from "@/lib/kb-client/bse-urls"
 import { renderPdfPage } from "./page-render"
 import type { ScoredSource } from "./source-selection"
 
@@ -218,6 +219,14 @@ export async function attachPageUrls(
   opts: { organizationId: string | null; env?: NodeJS.ProcessEnv; now?: number },
 ): Promise<void> {
   const env = opts.env ?? process.env
+
+  // Official Kemendikdasmen BSE URLs do not depend on AGENT_API_LINK_SECRET.
+  for (const source of sources) {
+    const bse = bseLinksForPage(source.documentId, source.page, env)
+    if (bse.bse_url) source.bse_url = bse.bse_url
+    if (bse.bse_catalog_url) source.bse_catalog_url = bse.bse_catalog_url
+  }
+
   if (!env.AGENT_API_LINK_SECRET) return
 
   const localIds = [

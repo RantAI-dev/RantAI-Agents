@@ -41,6 +41,7 @@ import { expandGroupIds } from "@/features/knowledge/groups/tree"
 import { listMapelForAssistant, resolveMapel, type AvailableMapel } from "./mapel"
 import { resolveRemoteRoute, type RemoteRoute } from "@/lib/kb-client/routing"
 import { bookChaptersInForce } from "@/lib/kb-client/book-chapters"
+import { bseLinksForPage } from "@/lib/kb-client/bse-urls"
 import { readPdfOutline } from "./pdf-outline"
 import { listDocumentChunkTexts } from "./chunk-texts"
 import { remoteDocumentTexts } from "@/lib/kb-client/remote-structure"
@@ -71,6 +72,12 @@ export interface Chapter {
    *  optional so the outline/KB/chunk sources and existing clients keep the
    *  same wire shape. */
   topics?: Array<{ title: string; page: number | null }>
+  /** Official government BSE PDF URL opened at this chapter's start page
+   *  (`#page=<page + 1>` when `page` is known), when matched. */
+  bse_url?: string
+  /** Official Kemendikdasmen catalog page (`buku.kemendikdasmen.go.id/katalog/...`),
+   *  when matched. */
+  bse_catalog_url?: string
 }
 
 export interface ChaptersBody {
@@ -575,7 +582,11 @@ export async function chaptersForAssistantMapel(
   const docs = await documentsInGroups(picked.ids)
   const data: Chapter[] = []
   for (const doc of docs) {
-    data.push(...withChapterIds(await chaptersForDocument(doc, route)))
+    const list = withChapterIds(await chaptersForDocument(doc, route)).map((c) => {
+      const bse = bseLinksForPage(c.documentId, c.page)
+      return bse.bse_url || bse.bse_catalog_url ? { ...c, ...bse } : c
+    })
+    data.push(...list)
   }
   return {
     ok: true,

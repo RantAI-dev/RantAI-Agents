@@ -43,6 +43,12 @@ export type RagSource = {
    *  issue 7) — minted in source-links.ts; absent when the deployment sets
    *  no AGENT_API_LINK_SECRET or the source has nothing linkable. */
   page_url?: string
+  /** Official government BSE PDF URL opened directly to the cited page
+   *  (`#page=<display_page>`) on Kemendikdasmen's CDN, when matched. */
+  bse_url?: string
+  /** Official Kemendikdasmen catalog page (`buku.kemendikdasmen.go.id/katalog/...`),
+   *  when matched. */
+  bse_catalog_url?: string
 }
 
 export function createSSEStreamResponse(

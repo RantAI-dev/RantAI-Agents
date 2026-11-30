@@ -186,6 +186,8 @@ const WIRE_SOURCE_FIELDS = [
   "number",
   "cited",
   "page_url",
+  "bse_url",
+  "bse_catalog_url",
 ] as const
 
 /** Copy ONLY the contract fields of one source. Never mutates — the caller
