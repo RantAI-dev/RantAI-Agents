@@ -122,18 +122,27 @@ export function scoreSources<T extends ChunkLike>(
 }
 
 /**
- * `[n]` (and chained `[n][m]`) citations in a finished answer, in
- * first-appearance order without repeats. `[figure:N]` counts too: N is the
- * same 1-based position in the source list (inline-figures.ts, retriever.ts
- * "N = that [FIGURE] source's number"), and an answer that embeds a figure is
- * using that source — dropping its card would leave the picture with no
- * verifiable reference. Numbers that do not exist in the source list are
- * harmlessly ignored by the selection, so a stray `[0]` or an array index
- * like `a[12]` cannot invent a reference.
+ * `[n]`, chained `[n][m]`, and comma-separated `[n, m]` citations in a finished
+ * answer, in first-appearance order without repeats. `[figure:N]` counts too: N
+ * is the same 1-based position in the source list (inline-figures.ts,
+ * retriever.ts "N = that [FIGURE] source's number"), and an answer that embeds a
+ * figure is using that source — dropping its card would leave the picture with
+ * no verifiable reference. Numbers that do not exist in the source list are
+ * harmlessly ignored by the selection, so a stray `[0]` or an array index like
+ * `a[12]` cannot invent a reference.
  */
 export function citedSourceNumbers(text: string): number[] {
   const seen = new Set<number>()
-  for (const m of text.matchAll(/\[(?:figure:\s*)?(\d+)\]/g)) seen.add(Number(m[1]))
+  for (const m of text.matchAll(/\[(?:figure:\s*(\d+)|(\d+(?:\s*,\s*\d+)*))\]/g)) {
+    if (m[1]) {
+      seen.add(Number(m[1]))
+    } else if (m[2]) {
+      for (const part of m[2].split(",")) {
+        const n = Number(part.trim())
+        if (Number.isFinite(n)) seen.add(n)
+      }
+    }
+  }
   return [...seen]
 }
 
@@ -172,6 +181,7 @@ const WIRE_SOURCE_FIELDS = [
   "documentId",
   "assetKey",
   "page",
+  "display_page",
   "chunkType",
   "number",
   "cited",
@@ -180,7 +190,8 @@ const WIRE_SOURCE_FIELDS = [
 
 /** Copy ONLY the contract fields of one source. Never mutates — the caller
  *  keeps its internal objects (kbOrigin and all) for everything that still
- *  needs them. */
+ *  needs them. Adds `display_page` (1-based) whenever `page` (0-based) is
+ *  present so frontends never have to guess the page base. */
 function pickWireFields(s: RagSource): RagSource {
   const record = s as unknown as Record<string, unknown>
   const out: Record<string, unknown> = {}
@@ -200,7 +211,9 @@ export function toWireSources(sources: RagSource[]): RagSource[] {
 }
 
 function toWireSource(s: ScoredSource, cited: boolean): RagSource {
-  return { ...pickWireFields(s), cited }
+  const wire = pickWireFields(s)
+  const display_page = typeof s.page === "number" ? s.page + 1 : null
+  return { ...wire, display_page, cited }
 }
 
 /**
@@ -242,4 +255,63 @@ export function selectResponseSources(
     .filter((s) => citedSet.has(s.number))
     .sort((a, b) => a.number - b.number)
   return cited.map((s) => toWireSource(s, true))
+}
+
+/**
+ * Strictly align `[n]` markers in a finished non-streaming answer with
+ * `sources[]` so frontends can map every citation 1:1 without gaps or dead
+ * markers:
+ *  - expands comma citations `[1, 3]` → `[1][2]`
+ *  - strips dangling `[n]` not present in `sources`
+ *  - renumbers surviving citations contiguously `1..K` in first-appearance
+ *    order, and reorders/renumbers `sources[]` to match (`sources[n-1].number === n`).
+ *
+ * `[figure:N]` tags are left untouched so inline-figure resolution stays exact.
+ */
+export function normalizeJsonCitations(
+  text: string,
+  sources: RagSource[],
+): { text: string; sources: RagSource[] } {
+  const byOld = new Map<number, RagSource>()
+  for (const s of sources) {
+    if (typeof s.number === "number") byOld.set(s.number, s)
+  }
+
+  const oldToNew = new Map<number, number>()
+  const assign = (oldNum: number): number | null => {
+    if (!byOld.has(oldNum)) return null
+    let mapped = oldToNew.get(oldNum)
+    if (mapped === undefined) {
+      mapped = oldToNew.size + 1
+      oldToNew.set(oldNum, mapped)
+    }
+    return mapped
+  }
+
+  const cleaned = text
+    .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (_match, inner: string) => {
+      const nums = inner
+        .split(",")
+        .map((p) => Number(p.trim()))
+        .map((n) => assign(n))
+        .filter((n): n is number => n !== null)
+      if (nums.length === 0) return ""
+      return nums.map((n) => `[${n}]`).join("")
+    })
+    .replace(/[ \t]+([.,;:!?])/g, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim()
+
+  const reordered: RagSource[] = []
+  for (const [oldNum, newNum] of oldToNew.entries()) {
+    const src = byOld.get(oldNum)
+    if (src) reordered.push({ ...src, number: newNum })
+  }
+  // Keep any figure-only sources that were cited via `[figure:N]` rather than `[n]`.
+  for (const s of sources) {
+    if (typeof s.number === "number" && !oldToNew.has(s.number)) {
+      reordered.push(s)
+    }
+  }
+  return { text: cleaned, sources: reordered }
 }

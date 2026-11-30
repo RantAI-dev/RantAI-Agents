@@ -9,6 +9,7 @@ import type { InlineFigureFeed } from "./inline-figures"
 /** Sources (KB documents) an answer drew on, for the client to render references. */
 import type { Grounding } from "./grounding"
 import {
+  normalizeJsonCitations,
   selectResponseSources,
   toWireSources,
   type ScoredSource,
@@ -21,6 +22,9 @@ export type RagSource = {
   documentId?: string | null
   assetKey?: string | null
   page?: number | null
+  /** 1-based human-facing page number (`page + 1`), derived on the wire so
+   *  frontends never have to guess whether `page` is 0-based or 1-based. */
+  display_page?: number | null
   chunkType?: string | null
   /** Marks sources whose bytes live behind rantai-kb's assets route — read
    *  by the inline-figure loader and page-link minting, stripped at the wire
@@ -259,9 +263,18 @@ export async function createJsonResponse(
   // with the `[n]` numbers the model saw. toWireSources strips the list to
   // the public contract on both this and the no-selection path — see the
   // comment in createSSEStreamResponse.
-  const finalSources = toWireSources(
+  const rawSources = toWireSources(
     selection ? selectResponseSources(sources as ScoredSource[], text, selection) : sources,
   )
+  // On non-streaming cited-only responses, renumber `[n]` contiguously (1..K)
+  // and strip dangling markers so `sources[n - 1]` and `number === n` always
+  // match 1:1 with zero gaps.
+  const normalized =
+    selection && selection.mode === "cited" && !selection.ungroundedKeep
+      ? normalizeJsonCitations(text, rawSources)
+      : { text, sources: rawSources }
+  const finalText = normalized.text
+  const finalSources = normalized.sources
 
   const body = {
     id: requestId,
@@ -271,7 +284,7 @@ export async function createJsonResponse(
     choices: [
       {
         index: 0,
-        message: { role: "assistant", content: text },
+        message: { role: "assistant", content: finalText },
         finish_reason: finishReason,
       },
     ],
