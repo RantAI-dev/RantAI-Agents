@@ -38,10 +38,10 @@ function Preview({ i }: { i: number }) {
   if (i === 1)
     return (
       <div className="doc">
-        <h4>
+        <h3>
           <Icon name="file" />
           Review: pull request #214
-        </h4>
+        </h3>
         <ul>
           <li>3 files changed, tests pass.</li>
           <li>One missing null check in the payment handler.</li>
@@ -51,10 +51,10 @@ function Preview({ i }: { i: number }) {
     )
   return (
     <div className="doc">
-      <h4>
+      <h3>
         <Icon name="lock" />
         Reporting database
-      </h4>
+      </h3>
       <ul>
         <li>Read access only.</li>
         <li>For the Daily Report, every day at 08:00.</li>
@@ -146,7 +146,7 @@ function RequestCard({ i, pos, card }: { i: number; pos: string; card: CardState
           </span>
         </div>
       </div>
-      <h3>{r.title}</h3>
+      <h2>{r.title}</h2>
       <div className="req-b">
         <div>
           <Preview i={i} />

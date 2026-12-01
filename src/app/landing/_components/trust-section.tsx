@@ -221,13 +221,13 @@ export function TrustSection() {
         </div>
         <div className="ts-cols">
           <div className="ts-col k-run">
-            <h4>
+            <h3>
               <i />
               Runs on its own
               <span className="tn">
                 {auto.length} of {TOOL_RISKS.length}
               </span>
-            </h4>
+            </h3>
             <div className="ts-list">
               {auto.map((t) => (
                 <Row key={t.tool} t={t} />
@@ -241,13 +241,13 @@ export function TrustSection() {
             </div>
           </div>
           <div className="ts-col k-ask">
-            <h4>
+            <h3>
               <i />
               Asks you first
               <span className="tn">
                 {ask.length} of {TOOL_RISKS.length}
               </span>
-            </h4>
+            </h3>
             <div className="ts-list">
               {ask.map((t) => (
                 <Row key={t.tool} t={t} />
