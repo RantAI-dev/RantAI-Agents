@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Script from "next/script"
 import { Geist, Geist_Mono } from "next/font/google"
 
 import "./landing.css"
@@ -62,6 +63,8 @@ export default function LandingPage() {
         <AuditSection />
       </main>
       <Footer />
+      {/* RantAI analytics: cookieless, counts visits only. Lives here, not in the root layout, so the app and console are never counted. */}
+      <Script src="https://www.rantai.dev/a.js" data-site="agents" strategy="afterInteractive" />
     </div>
   )
 }
