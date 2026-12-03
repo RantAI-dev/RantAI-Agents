@@ -18,6 +18,9 @@
  * adapter timeouts/errors travel in `error.details` with the code unchanged.
  */
 import { prisma } from "@/lib/prisma"
+import { aliveDocumentWhere } from "@/features/knowledge/documents/where-alive"
+import { expandGroupIds } from "@/features/knowledge/groups/tree"
+import { bookChaptersInForce } from "@/lib/kb-client/book-chapters"
 import { retrieveForGroups } from "../kb-retrieval"
 import { ChapterScopeUnavailableError } from "../chapter-scope-error"
 import { resolveChapterScope, type ChapterScope } from "../chapter-scope"
@@ -37,7 +40,7 @@ import { gradePractice } from "./grade"
 import { isBreakerError, labelBreakerClosedNotice, labelBreakerOpen, openLabelBreaker } from "./label-breaker"
 import { labelPrompt, parseMateriLabels } from "./materi-labels"
 import { emptyRejections, logPracticeOutcome, markOutcomeLogged, type PracticeOutcome } from "./outcome-log"
-import { passagesForPractice } from "./passages"
+import { isForeignLanguageMapel, passagesForPractice } from "./passages"
 import { requestedTopics, type PracticeGenerateInput, type PracticeGradeInput, type PracticeSet } from "./types"
 
 const JSON_HEADERS = { "Content-Type": "application/json" }
@@ -152,6 +155,57 @@ async function materiLabels(questions: string[], topic: string, signal?: AbortSi
   return null
 }
 
+/** Normalize a chapter/topic title for fuzzy matching against book-chapters.json. */
+function normTopicKey(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/^\s*(?:bab|chapter|tema|unit)\s+(?:[0-9]+|[ivxlcdm]+)\b[\s.:—–-]*/i, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+}
+
+/**
+ * When a caller passes a poetic chapter title as `topic` without an explicit
+ * `chapter` id (e.g. `mapel="Bahasa Jepang", topic="Rawon Surabaya, Enak"`),
+ * look up its precomputed curriculum description in `book-chapters.json` so
+ * retrieval pulls core vocabulary/grammar prose instead of cover/intro pages.
+ */
+async function lookupTopicChapterInfo(
+  topics: string[],
+  groupIds: string[],
+): Promise<Map<string, { title: string; description: string }>> {
+  const out = new Map<string, { title: string; description: string }>()
+  const bookChapters = bookChaptersInForce()
+  if (bookChapters.size === 0 || topics.length === 0 || groupIds.length === 0) return out
+  try {
+    const scope = await expandGroupIds(groupIds)
+    if (scope.length === 0) return out
+    const docs = await prisma.document.findMany({
+      where: { ...aliveDocumentWhere, groups: { some: { groupId: { in: scope } } } },
+      select: { id: true },
+    })
+    const entries: Array<{ key: string; title: string; description: string }> = []
+    for (const d of docs) {
+      for (const ch of bookChapters.get(d.id) ?? []) {
+        if (!ch.description) continue
+        const key = normTopicKey(ch.title)
+        if (key.length >= 3) entries.push({ key, title: ch.title, description: ch.description })
+      }
+    }
+    if (entries.length === 0) return out
+    for (const topic of topics) {
+      const want = normTopicKey(topic)
+      if (want.length < 3) continue
+      const exact = entries.find((e) => e.key === want)
+      const hit = exact ?? (want.length >= 5 ? entries.find((e) => e.key.includes(want) || want.includes(e.key)) : undefined)
+      if (hit) out.set(topic, { title: hit.title, description: hit.description })
+    }
+  } catch {
+    // Non-fatal enrichment: fall back to raw topic string.
+  }
+  return out
+}
+
 /**
  * Prose passages for one topic, or null when the books do not cover it.
  * Figures carry a caption, not material, and a set built on nothing retrieved
@@ -159,19 +213,25 @@ async function materiLabels(questions: string[], topic: string, signal?: AbortSi
  */
 async function topicMaterial(
   topic: string,
-  scope: { groupIds: string[]; organizationId: string | null; chapter?: ChapterScope },
+  scope: {
+    groupIds: string[]
+    organizationId: string | null
+    chapter?: ChapterScope
+    topicDescription?: string
+    mapel?: string
+  },
 ): Promise<TopicMaterial | null> {
   // Retrieval goes through the same per-KB router as chat: a knowledge base
   // the route table switched is served by rantai-kb (with the route's
   // grounding threshold), everything else by the in-process engine as before.
   // With a resolved `chapter`, the search runs inside that chapter only
   // (chapter-scope.ts) and has no unscoped fallback.
-  // When `chapter` carries a concrete curriculum description, fold it into the
-  // retrieval query so poetic chapter titles ("Hal yang Baik bagi Tubuh",
-  // "Rawon Surabaya, Enak") still pull core lesson prose rather than cover pages.
-  const retrievalQuery = scope.chapter?.description
-    ? `${topic}. ${scope.chapter.description}`
-    : topic
+  // When `chapter` or the matched chapter entry carries a concrete curriculum
+  // description, fold it into the retrieval query so poetic chapter titles
+  // ("Hal yang Baik bagi Tubuh", "Rawon Surabaya, Enak") pull core lesson prose
+  // rather than cover/reflection pages.
+  const desc = scope.chapter?.description ?? scope.topicDescription
+  const retrievalQuery = desc ? `${topic}. ${desc}` : topic
   const { result: retrieved, groundedMinScore } = await retrieveForGroups(retrievalQuery, {
     groupIds: scope.chapter ? scope.chapter.groupIds : scope.groupIds,
     organizationId: scope.organizationId ?? undefined,
@@ -187,7 +247,7 @@ async function topicMaterial(
     section: r.section ?? null,
     text: r.content.trim(),
   }))
-  return { topic, passages: passagesForPractice(raw) }
+  return { topic, passages: passagesForPractice(raw, { foreignLanguage: isForeignLanguageMapel(scope.mapel) }) }
 }
 
 /** What the shared generator resolves to: the 200 body, or an error the JSON path returns. */
@@ -303,11 +363,18 @@ async function generatePracticeSet(
     // the request fails only when every topic does.
     emit({ stage: "retrieval", delivered: 0, adapter_calls: 0 })
     const retrievalStart = Date.now()
+    const topicChapters = chapterScope ? new Map<string, { title: string; description: string }>() : await lookupTopicChapterInfo(topics, groupIds)
     let materials: Array<TopicMaterial | null>
     try {
       materials = await Promise.all(
         topics.map((t) =>
-          topicMaterial(t, { groupIds, organizationId: assistant.organizationId, chapter: chapterScope }),
+          topicMaterial(t, {
+            groupIds,
+            organizationId: assistant.organizationId,
+            chapter: chapterScope,
+            topicDescription: topicChapters.get(t)?.description,
+            mapel: input.mapel,
+          }),
         ),
       )
     } catch (err) {
@@ -330,10 +397,11 @@ async function generatePracticeSet(
       const groups = await prisma.knowledgeBaseGroup.findMany({ where: { id: { in: groupIds } }, select: { name: true } })
       grade = gradeFromGroupNames(groups.map((g) => g.name))
     }
+    const singleTopicChapter = topics.length === 1 ? topicChapters.get(topics[0]) : undefined
     const system = adapterSystem(grade, {
       mapel: input.mapel,
-      chapterTitle: chapterScope?.title,
-      chapterDescription: chapterScope?.description,
+      chapterTitle: chapterScope?.title ?? singleTopicChapter?.title,
+      chapterDescription: chapterScope?.description ?? singleTopicChapter?.description,
     })
 
     const generateStart = Date.now()
@@ -343,6 +411,7 @@ async function generatePracticeSet(
         count: input.total_questions,
         type: input.practice_type,
         verify: input.verify,
+        mapel: input.mapel,
         signal: opts.signal,
         onProgress: opts.onProgress
           ? (info) => opts.onProgress!({

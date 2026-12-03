@@ -15,7 +15,7 @@
  * Model calls are injected (`deps`) so the flow is testable without a model.
  */
 import {
-  checkAmbiguous, checkFormat, checkKeySupported, checkNotMetaQuestion, checkTwinKeys, ensurePickTwo, isDuplicate, varyNames,
+  checkAmbiguous, checkForeignLanguageRelevance, checkFormat, checkKeySupported, checkNotMetaQuestion, checkTwinKeys, ensurePickTwo, isDuplicate, varyNames,
 } from "./checks"
 import { cleanQuestion, shuffleOptions, type AdapterSoal, type AdapterTipe } from "./generate-contract"
 import { groupSlots, planSlots, shuffle, splitCalls } from "./plan"
@@ -104,6 +104,8 @@ export async function buildPracticeSet(
     count: number
     type: PracticeType
     verify: boolean
+    /** Optional subject name so subject-specific relevance checks can run. */
+    mapel?: string | null
     /** Aborts further adapter calls when the client disconnects. */
     signal?: AbortSignal
     /** Optional; changes nothing when absent. */
@@ -184,8 +186,13 @@ export async function buildPracticeSet(
       markCall(passage)
       adapterCalls++
       // One retry: a broken or empty reply is usually gone on the second draw.
+      // Skip the inline retry on timeout so one bad passage never burns 2x timeoutMs (60 s);
+      // the refill / next round will try a different passage instead.
       const first = await deps.generate(g.tipe, n, passage.text, args.signal)
-      if (isFailure(first)) first.failure === "timeout" ? adapterTimeouts++ : adapterErrors++
+      if (isFailure(first)) {
+        first.failure === "timeout" ? adapterTimeouts++ : adapterErrors++
+        if (first.failure === "timeout") return null
+      }
       if (args.signal?.aborted) return null
       if (Array.isArray(first) && first.length) return first
       const second = await deps.generate(g.tipe, n, passage.text, args.signal)
@@ -231,7 +238,11 @@ export async function buildPracticeSet(
     for (const { g, list } of generated) {
       for (const s of list) {
         if (!checkNotMetaQuestion(s)) {
-          reject(s, "meta_question", "question asks about textbook metadata or classroom activity instruction")
+          reject(s, "meta_question", "question asks about textbook metadata, learning outcomes, or classroom activity instruction")
+          continue
+        }
+        if (!checkForeignLanguageRelevance(s, args.mapel)) {
+          reject(s, "meta_question", `question does not test target language for ${args.mapel}`)
           continue
         }
         if (!args.verify) {

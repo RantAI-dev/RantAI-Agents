@@ -69,11 +69,13 @@ export function checkFormat(s: AdapterSoal): boolean {
 
 /**
  * Meta-question guard: rejects questions about textbook publishing metadata
- * (author, publisher, ISBN, QR/audio number) or classroom activity instructions
- * ("apa yang harus dilakukan siswa setelah menyimak audio"). Costs 0 tokens.
+ * (author, publisher, ISBN, QR/audio number), chapter learning outcomes /
+ * reflection ("apa kemampuan yang akan dikuasai siswa setelah mempelajari bab ini",
+ * "topik pelajaran yang telah diselesaikan"), or classroom activity instructions.
+ * Costs 0 tokens.
  */
 const META_QUESTION_RE =
-  /\b(?:penulis\s+buku|siapa(?:kah)?\s+(?:saja\s+)?penulis|penerbit\s+buku|nomor\s+isbn|\bisbn\b|tahun\s+terbit\s+buku|kode\s+qr|qr\s+code|audio\s+\d+(?:\.\d+)?|tautan\s+audio|bukupusbuk|harus\s+dilakukan\s+siswa\s+setelah\s+(?:menyimak|membaca|mengucap|mendengar|bab\s+\d+)|setelah\s+(?:mengucap(?:kan)?\s+ulang|menyimak\s+audio|memindai\s+kode\s+qr|bab\s+\d+\s+selesai)|mengisi\s+dengan\s+tanda\s+centang|dalam\s+instruksi\s+tersebut)\b/i
+  /\b(?:penulis\s+buku|siapa(?:kah)?\s+(?:saja\s+)?penulis|penerbit\s+buku|nomor\s+isbn|\bisbn\b|tahun\s+terbit\s+buku|kode\s+qr|qr\s+code|audio\s+\d+(?:\.\d+)?|tautan\s+audio|bukupusbuk|harus\s+dilakukan\s+siswa\s+setelah\s+(?:menyimak|membaca|mengucap|mendengar|bab\s+\d+)|setelah\s+(?:mengucap(?:kan)?\s+ulang|menyimak\s+audio|memindai\s+kode\s+qr|bab\s+\d+\s+selesai)|mengisi\s+dengan\s+tanda\s+centang|dalam\s+instruksi\s+tersebut|tujuan\s+pembelajaran|capaian\s+pembelajaran|output\s+bab|peta\s+(?:materi|konsep)|refleksi\s+(?:akhir|diri|pembelajaran|bab)|kemampuan\s+(?:utama\s+)?yang\s+(?:akan\s+|dapat\s+)?(?:dikuasai|dicapai|diharapkan|diperoleh)\s+(?:oleh\s+)?(?:siswa|peserta\s+didik|kamu)|(?:setelah|usai)\s+(?:mempelajari|menyelesaikan)\s+(?:bab|materi|pelajaran|tema|subbab)\s+ini|(?:telah|baru)\s+diselesaikan\s+oleh\s+(?:kamu|siswa|peserta\s+didik)|(?:topik|judul)\s+(?:pelajaran|bab)\s+yang\s+(?:telah|baru|sedang)\s+(?:diselesaikan|dipelajari|dibahas)|yang\s+dibahas\s+(?:pada|dalam|di)\s+bab\s+ini|apa\s+(?:saja\s+)?yang\s+(?:akan\s+)?dipelajari\s+(?:pada|dalam|di)\s+bab|tujuan\s+(?:utama\s+)?(?:dari\s+)?(?:bab|pembelajaran|buku)\s+ini|buku\s+ini\s+selalu\s+diperbaiki|agar\s+buku\s+(?:tersebut|ini)\s+menjadi\s+lebih\s+baik|tingkat\s+kepercayaanmu\s+terhadap\s+kemampuan|jumlah\s+bintang\s+yang\s+(?:kau|kamu)\s+warnai)\b/i
 
 export function checkNotMetaQuestion(s: AdapterSoal): boolean {
   const stem = [s.skenario ?? "", s.pertanyaan].join(" ")
@@ -82,6 +84,21 @@ export function checkNotMetaQuestion(s: AdapterSoal): boolean {
   const opts = Object.values(s.opsi).join(" ")
   if (/\bisbn\s*:|\b978-\d{3}-/i.test(opts)) return false
   return true
+}
+
+const FOREIGN_SCRIPT_OR_LANGUAGE_CUE_RE =
+  /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0600-\u06ffāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|\b(?:bahasa\s+(?:jepang|inggris|korea|mandarin|arab|jerman|prancis)|arti(?:nya)?|makna(?:nya)?|terjemahan|kosakata|kata\s+(?:sifat|kerja|benda|ganti|tanya|sapaan)|ungkapan|pola\s+kalimat|kalimat|percakapan|dialog|partikel|sapaan|salam|huruf|aksara|hiragana|katakana|kanji|romaji|hanzi|pinyin|hangul|harakat|grammar|vocabulary|expression|tense|sentence|meaning|desu|desuka|masu|masuka|masen|watashi|oishii|amai|amakunai|karai|nigai|suppai|tabemono|nomimono|yuumei|suki|sukijanai|doudesuka|nanno|doko|arigatou|ohayou|konnichiwa|sensei)\b/i
+
+/**
+ * Foreign-language relevance guard: for foreign-language subjects (e.g. Bahasa Jepang
+ * chapter "Rawon Surabaya, Enak"), reject pure-Indonesian trivia questions about the
+ * theme/food/culture that test zero target-language vocabulary, expressions, or grammar.
+ */
+export function checkForeignLanguageRelevance(s: AdapterSoal, mapel: string | null | undefined): boolean {
+  const m = (mapel ?? "").trim().toLowerCase()
+  if (!/bahasa\s+(jepang|korea|mandarin|arab|jerman|prancis)/.test(m)) return true
+  const all = [s.skenario ?? "", s.pertanyaan, ...Object.values(s.opsi)].join(" ")
+  return FOREIGN_SCRIPT_OR_LANGUAGE_CUE_RE.test(all)
 }
 
 /** Minimum share of a key's content words that must appear in the passage. */

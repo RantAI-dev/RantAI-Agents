@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test"
 import { CHECKER_CALL } from "./checker"
-import { checkNotMetaQuestion } from "./checks"
+import { checkForeignLanguageRelevance, checkNotMetaQuestion } from "./checks"
 import { buildPracticeSet } from "./engine"
 import { adapterMaxTokens, adapterSystem, gradeLevelLabel, subjectPedagogyHint } from "./generate-contract"
-import { notExplanation, stripExercises } from "./passages"
+import { isForeignLanguageMapel, notExplanation, passagesForPractice, stripExercises, stripFigureCaption } from "./passages"
 
 describe("practice quality guards (passages, prompt, meta-question filter)", () => {
   it("strips Kurikulum Merdeka chapter-cover ISBN/author boilerplate and audio instructions", () => {
@@ -130,5 +130,169 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
     expect(adapterMaxTokens(3, "cerita")).toBe(900)
     expect(adapterMaxTokens(2, "tunggal")).toBe(500)
     expect(CHECKER_CALL.timeoutMs).toBe(20_000)
+  })
+
+  it("strips Tujuan Pembelajaran, Refleksi Akhir, Peta Materi, and Photo/Diagram captions while preserving Japanese vocab/dialogues", () => {
+    const refleksi =
+      "Refleksi Akhir Selamat. Kamu telah selesai menyelesaikan pelajaran bab Rawon Surabaya, Enak. " +
+      "Bagaimana pendapatmu mengenai pelajaran bab ini? Jumlah bintang yang kau warnai menunjukkan tingkat kepercayaanmu terhadap kemampuanmu yang sebenarnya!"
+    const tujuan =
+      "Tujuan Pembelajaran Setelah mempelajari bab ini, kamu dapat menjelaskan rasa makanan dan minuman kesukaanmu. " +
+      "Selain itu, kamu dapat memperkenalkan makanan terkenal di daerahmu."
+    const peta =
+      "Bab 7 Rawon Surabaya, Enak 173 Peta Materi Rawon Surabaya, Enak Rasa Makanan dan Minuman Suka Makanan Ini."
+    const takoyaki =
+      "Bab 7 Rawon Surabaya, Enak 193 Bagaimana, penasaran dengan cara membuatnya kan? " +
+      "Berikut akan disajikan alat, bahan dan cara membuat takoyaki. Kalian dapat praktikkan bersama dengan teman kalian di sekolah. " +
+      "Cetakan takoyaki banyak dijual di toko atau online shop. Kuas dipakai untuk membersihkan cetakan dan sumpit untuk membolak-balik takoyaki. " +
+      "Tepung takoyaki dan telur dicampur bersama daun bawang serta potongan gurita lalu dipanggang hingga matang keemasan."
+    const vocab =
+      "Bab 7 Rawon Surabaya, Enak 177 Kosakata Baru Perhatikan kata-kata berikut agar bisa kamu gunakan! " +
+      "tabemono たべもの makanan nomimono のみもの minuman kudamono くだもの buah-buahan yasai やさい sayuran " +
+      "Pahamilah Bacalah percakapan berikut! Amakunai desu. あまくないです。 Amai desuka? あまいですか。 Dou desuka? どうですか。"
+    const dialogue =
+      "Pahamilah Bacalah percakapan berikut! Nanno juusu desuka? なんの ジュースですか？ Suika juusu desu. すいか ジュースです。 " +
+      "Nanno tabemono desuka? なんの たべものですか？ Rawon desu. Surabaya rawon desu. ラウォンです。"
+    const diagram = "[Diagram] Diagram alur pembelajaran tentang rasa makanan. Text in image: Rawon Surabaya"
+    const photo = "[Photo] Kumpulan buah warna-warni. Context: nigai にがい karai からい suppai すっぱい amai あまい"
+
+    expect(stripExercises(refleksi)).toBe("")
+    expect(stripExercises(peta)).not.toContain("Peta Materi")
+    expect(stripExercises(tujuan)).not.toContain("Setelah mempelajari bab ini")
+    expect(stripFigureCaption(diagram)).toBe("")
+    expect(stripFigureCaption(photo)).toContain("nigai にがい")
+
+    expect(isForeignLanguageMapel("Bahasa Jepang")).toBe(true)
+    expect(isForeignLanguageMapel("Bahasa Indonesia")).toBe(false)
+
+    const picked = passagesForPractice(
+      [{ text: refleksi }, { text: tujuan }, { text: peta }, { text: takoyaki }, { text: vocab }, { text: dialogue }],
+      { foreignLanguage: true },
+    )
+    // Only the real Japanese vocab/dialogue passages survive; Refleksi, Tujuan, Peta, and Indonesian Takoyaki recipe are dropped.
+    expect(picked.length).toBe(2)
+    expect(picked.map((p) => p.text).join(" ")).toContain("tabemono たべもの makanan")
+    expect(picked.map((p) => p.text).join(" ")).toContain("Nanno juusu desuka?")
+    expect(picked.map((p) => p.text).join(" ")).not.toContain("Refleksi Akhir")
+    expect(picked.map((p) => p.text).join(" ")).not.toContain("Cetakan takoyaki")
+  })
+
+  it("rejects learning-outcome / chapter-meta questions and non-target-language trivia on Bahasa Jepang", () => {
+    // Negative controls: real prod failures that must be rejected
+    for (const q of [
+      "Apa dua kemampuan utama yang akan dikuasai siswa setelah mempelajari bab ini?",
+      "Apa yang telah diselesaikan oleh kamu?",
+      "Apa topik pelajaran yang telah diselesaikan?",
+      "Apa nama makanan khas yang dibahas dalam bab ini?",
+      "Kemampuan apa yang dapat dicapai siswa setelah mempelajari materi ini terkait dengan aksara Han?",
+      "Buku ini selalu diperbaiki dan diperbarui.",
+    ]) {
+      expect(
+        checkNotMetaQuestion({
+          pertanyaan: q,
+          opsi: { A: "Opsi 1", B: "Opsi 2", C: "Opsi 3", D: "Opsi 4" },
+          kunci: ["A"],
+        }),
+      ).toBe(false)
+    }
+
+    // Foreign-language relevance negative controls (pure Indonesian theme trivia on Bahasa Jepang)
+    expect(
+      checkForeignLanguageRelevance(
+        {
+          pertanyaan: "Apa yang menjadi lambang aktualisasi jati diri bagi remaja pada umumnya?",
+          opsi: { A: "Gaya berpakaian", B: "Makanan khas", C: "Nilai ujian", D: "Rumah adat" },
+          kunci: ["A"],
+        },
+        "Bahasa Jepang",
+      ),
+    ).toBe(false)
+
+    expect(
+      checkForeignLanguageRelevance(
+        {
+          pertanyaan: "Rawon adalah makanan khas dari kota mana?",
+          opsi: { A: "Surabaya", B: "Bandung", C: "Medan", D: "Makassar" },
+          kunci: ["A"],
+        },
+        "Bahasa Jepang",
+      ),
+    ).toBe(false)
+
+    // Foreign-language relevance positive controls
+    expect(
+      checkForeignLanguageRelevance(
+        {
+          pertanyaan: "Ungkapan bahasa Jepang yang digunakan untuk menyatakan rasa tidak manis adalah...",
+          opsi: { A: "Amakunai desu", B: "Amai desu", C: "Karai desu", D: "Nigai desu" },
+          kunci: ["A"],
+        },
+        "Bahasa Jepang",
+      ),
+    ).toBe(true)
+
+    expect(
+      checkForeignLanguageRelevance(
+        {
+          pertanyaan: "Apa arti kata 'tabemono' (たべもの)?",
+          opsi: { A: "Makanan", B: "Minuman", C: "Buah-buahan", D: "Sayuran" },
+          kunci: ["A"],
+        },
+        "Bahasa Jepang",
+      ),
+    ).toBe(true)
+
+    // Non-foreign subjects are unaffected
+    expect(
+      checkForeignLanguageRelevance(
+        {
+          pertanyaan: "Rawon adalah makanan khas dari kota mana?",
+          opsi: { A: "Surabaya", B: "Bandung", C: "Medan", D: "Makassar" },
+          kunci: ["A"],
+        },
+        "IPS",
+      ),
+    ).toBe(true)
+  })
+
+  it("does not inline-retry the exact same passage when an adapter call times out", async () => {
+    let callsOnPassageA = 0
+    const res = await buildPracticeSet(
+      {
+        topics: [
+          {
+            topic: "Diriku",
+            passages: [
+              { title: "Buku", section: null, text: "Passage A yang bikin model timeout." },
+              { title: "Buku", section: null, text: "Passage B sehat tentang anggota tubuh manusia." },
+            ],
+          },
+        ],
+        count: 1,
+        type: "mcq_normal",
+        verify: false,
+      },
+      {
+        generate: async (_tipe, _n, passage) => {
+          if (passage.includes("Passage A")) {
+            callsOnPassageA++
+            return { failure: "timeout" }
+          }
+          return [
+            {
+              pertanyaan: "Organ untuk melihat adalah?",
+              opsi: { A: "Mata", B: "Telinga", C: "Hidung", D: "Kaki" },
+              kunci: ["A"],
+            },
+          ]
+        },
+        check: null,
+        // Deterministic rng so Passage A is picked first
+        rng: () => 0.99,
+      },
+    )
+    expect(callsOnPassageA).toBe(1)
+    expect(res.adapterTimeouts).toBe(1)
+    expect(res.questions.length).toBe(1)
   })
 })
