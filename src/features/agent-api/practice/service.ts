@@ -184,20 +184,23 @@ async function lookupTopicChapterInfo(
       where: { ...aliveDocumentWhere, groups: { some: { groupId: { in: scope } } } },
       select: { id: true },
     })
-    const entries: Array<{ key: string; title: string; description: string }> = []
+    const entries: Array<{ raw: string; key: string; title: string; description: string }> = []
     for (const d of docs) {
       for (const ch of bookChapters.get(d.id) ?? []) {
         if (!ch.description) continue
+        const raw = ch.title.trim().toLowerCase()
         const key = normTopicKey(ch.title)
-        if (key.length >= 3) entries.push({ key, title: ch.title, description: ch.description })
+        if (raw.length >= 3) entries.push({ raw, key, title: ch.title, description: ch.description })
       }
     }
     if (entries.length === 0) return out
     for (const topic of topics) {
+      const rawWant = topic.trim().toLowerCase()
       const want = normTopicKey(topic)
-      if (want.length < 3) continue
-      const exact = entries.find((e) => e.key === want)
-      const hit = exact ?? (want.length >= 5 ? entries.find((e) => e.key.includes(want) || want.includes(e.key)) : undefined)
+      const exactRaw = entries.find((e) => e.raw === rawWant)
+      const exactKey = want.length >= 3 ? entries.find((e) => e.key === want) : undefined
+      const fuzzy = want.length >= 5 ? entries.find((e) => e.key.length >= 5 && (e.key.includes(want) || want.includes(e.key))) : undefined
+      const hit = exactRaw ?? exactKey ?? fuzzy
       if (hit) out.set(topic, { title: hit.title, description: hit.description })
     }
   } catch {

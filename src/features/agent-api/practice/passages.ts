@@ -95,7 +95,11 @@ const PUBLISHER_META_MARKERS = [
   "bukupusbuk.id", "qr code", "tautan audio", "audio 1.", "audio 2.", "audio 3.",
   "audio 4.", "audio 5.", "audio 6.", "audio 7.", "audio 8.", "audio 9.",
   "tujuan pembelajaran", "capaian pembelajaran", "peta materi", "peta konsep",
+  "daftar isi", "daftar gambar", "daftar tabel", "learning objectives",
+  "materi yang akan dipelajari", "materi utama yang akan dipelajari",
+  "pada bab ini kalian akan mempelajari", "di bab ini kamu akan", "di bab ini kalian akan",
   "refleksi akhir", "refleksi diri", "refleksi pembelajaran", "refleksi bab",
+  "reflect on your learning",
   "kata pengantar", "buku ini selalu diperbaiki", "saran dan masukan",
   "setelah mempelajari bab ini", "setelah mempelajari materi ini", "setelah mempelajari pelajaran ini",
   "setelah menyelesaikan bab", "setelah menyelesaikan pelajaran",
@@ -113,6 +117,8 @@ const PUBLISHER_META_MARKERS = [
   "proyek kelompok", "tugas proyek", "rubrik penilaian",
   "aktivitas berpasangan", "kegiatan berpasangan", "kegiatan berkelompok",
   "lakukanlah simulasi", "lakukan simulasi", "praktikkan percakapan",
+  "group activity", "listen carefully to the teacher", "work in pairs", "work in groups",
+  "discuss with your friends",
 ]
 
 /** Non-Latin scripts and target-language dialogue markers preserved for foreign-language subjects. */
@@ -177,7 +183,7 @@ const EXERCISE_BLOCKS = [
   "Uji Kompetensi", "Rajin Berlatih", "Pilihlah salah satu jawaban",
   "Lembar Kerja Peserta Didik", "Soal Latihan", "Penilaian Akhir",
   "Refleksi Akhir", "Refleksi Diri", "Refleksi Pembelajaran",
-  "Peta Materi", "Peta Konsep", "Lembar Refleksi",
+  "Peta Materi", "Peta Konsep", "Lembar Refleksi", "Daftar Isi",
   "Teka-teki silang", "Teka-Teki Silang", "Teka teki silang",
 ]
 

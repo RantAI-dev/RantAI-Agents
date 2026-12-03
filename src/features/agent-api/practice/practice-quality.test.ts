@@ -306,6 +306,13 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
       "Kemampuan apa yang dapat dilakukan siswa terkait aksara Han berdasarkan teks tersebut?",
       "Dalam simulasi percakapan antara dokter dan pasien, apa yang harus dilakukan oleh pasien?",
       "Dalam kegiatan presentasi kelompok, langkah pertama yang harus dilakukan siswa adalah...",
+      "Apa topik yang dibahas pada bagian pecahan mengenai hubungan antara pecahan desimal perseratusan dengan konsep persen?",
+      "Pada bagian pecahan, apa yang dibahas jika penyebutnya sama?",
+      "Bagian mana dari materi pecahan yang membahas pecahan dengan pembilang satu?",
+      "Materi utama yang akan dipelajari pada Bab 2 adalah tentang apa?",
+      "What is the first step they will do in the group activity?",
+      "Kalimat yang merupakan respons terhadap ungkapan selamat berdasarkan contoh dialog adalah",
+      "Siapakah yang mengucapkan kalimat '认识你很高兴'?",
     ]) {
       expect(
         checkNotMetaQuestion({
@@ -316,11 +323,28 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
       ).toBe(false)
     }
 
-    // Positive control: genuine self-contained question passes
+    // Option-level activity number rejection (K11 Biologi audit case)
+    expect(
+      checkNotMetaQuestion({
+        pertanyaan: "Kegiatan yang dapat dilakukan siswa jika mereka sudah memiliki dugaan sementara adalah",
+        opsi: { A: "Melakukan Aktivitas 2.4", B: "Tidur", C: "Membaca koran", D: "Bermain" },
+        kunci: ["A"],
+      }),
+    ).toBe(false)
+
+    // Positive controls: genuine self-contained questions (including "percakapan sehari-hari") must pass
     expect(
       checkNotMetaQuestion({
         pertanyaan: "Organ apa yang berfungsi memompa darah ke seluruh tubuh?",
         opsi: { A: "Jantung", B: "Paru-paru", C: "Ginjal", D: "Hati" },
+        kunci: ["A"],
+      }),
+    ).toBe(true)
+
+    expect(
+      checkNotMetaQuestion({
+        pertanyaan: "Ungkapan mana yang lebih sering digunakan dalam percakapan sehari-hari?",
+        opsi: { A: "你好", B: "你好吗?", C: "你", D: "吗?" },
         kunci: ["A"],
       }),
     ).toBe(true)
