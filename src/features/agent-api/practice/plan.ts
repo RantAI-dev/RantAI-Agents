@@ -7,11 +7,20 @@ import { MAX_PER_CALL, type AdapterTipe } from "./generate-contract"
 import type { PracticeType } from "./types"
 
 /**
- * The automatic mix for mcq_mixed. Story questions were the weakest type in
- * blind tests (25/40 passed against 38/40 for single-answer), so their share is
- * deliberately not larger.
+ * Per-practice_type distributions:
+ *  - `mcq_normal`  (Pilihan ganda): single + multi-answer mix (65% tunggal, 35% multi)
+ *  - `mcq_story`   (Soal cerita)  : single + multi-answer story mix (65% cerita, 35% cerita_multi)
+ *  - `mcq_mixed`   (Campuran)     : Pilihan ganda + Soal cerita (each with single + multi)
+ *  - `mcq_multiple_correct`       : 100% multi-answer (kept for backward compatibility)
  */
-export const MIX: Array<[AdapterTipe, number]> = [["tunggal", 0.4], ["multi", 0.3], ["cerita", 0.3]]
+export const MIX_NORMAL: Array<[AdapterTipe, number]> = [["tunggal", 0.65], ["multi", 0.35]]
+export const MIX_STORY: Array<[AdapterTipe, number]> = [["cerita", 0.65], ["cerita_multi", 0.35]]
+export const MIX: Array<[AdapterTipe, number]> = [
+  ["tunggal", 0.35],
+  ["cerita", 0.35],
+  ["multi", 0.16],
+  ["cerita_multi", 0.14],
+]
 
 export const TIPE_FOR: Record<Exclude<PracticeType, "mcq_mixed">, AdapterTipe> = {
   mcq_normal: "tunggal",
@@ -73,6 +82,10 @@ export function planSlots<T>(
   const typeOrder: AdapterTipe[] = []
   if (type === "mcq_mixed") {
     for (const [tipe, n] of splitByWeight(count, MIX)) for (let i = 0; i < n; i++) typeOrder.push(tipe)
+  } else if (type === "mcq_normal") {
+    for (const [tipe, n] of splitByWeight(count, MIX_NORMAL)) for (let i = 0; i < n; i++) typeOrder.push(tipe)
+  } else if (type === "mcq_story") {
+    for (const [tipe, n] of splitByWeight(count, MIX_STORY)) for (let i = 0; i < n; i++) typeOrder.push(tipe)
   } else {
     for (let i = 0; i < count; i++) typeOrder.push(TIPE_FOR[type])
   }
@@ -92,11 +105,18 @@ export function groupSlots<T>(slots: Array<Slot<T>>, key: (t: T) => string): Arr
 }
 
 /**
- * Spread `count` questions over as many of `passages` passages as possible, at
- * most MAX_PER_CALL per call, one passage per call. Returns one entry per call.
+ * Spread `count` questions over passages, at most MAX_PER_CALL per call, one
+ * passage per call. When `maxPassages` is provided, caps the distinct passages
+ * used so larger sets pack up to MAX_PER_CALL (3) questions per call instead
+ * of multiplying vLLM concurrency. Returns one entry per call.
  */
-export function splitCalls(count: number, passages: number): Array<{ passage: number; n: number }> {
-  const p = Math.max(1, Math.min(passages, count))
+export function splitCalls(
+  count: number,
+  passages: number,
+  maxPassages?: number,
+): Array<{ passage: number; n: number }> {
+  const cap = maxPassages !== undefined ? Math.max(1, maxPassages) : passages
+  const p = Math.max(1, Math.min(passages, count, cap))
   const base = Math.floor(count / p)
   const extra = count % p
   const out: Array<{ passage: number; n: number }> = []

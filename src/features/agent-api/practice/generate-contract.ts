@@ -19,7 +19,10 @@
  */
 import type { PracticeQuestion } from "./types"
 
-export type AdapterTipe = "tunggal" | "cerita" | "multi"
+export type AdapterTipe = "tunggal" | "cerita" | "multi" | "cerita_multi"
+
+export const isStoryTipe = (tipe?: AdapterTipe): boolean => tipe === "cerita" || tipe === "cerita_multi"
+export const isMultiTipe = (tipe?: AdapterTipe): boolean => tipe === "multi" || tipe === "cerita_multi"
 
 /** At most this many questions per adapter call, as in its training data. */
 export const MAX_PER_CALL = 3
@@ -109,6 +112,12 @@ export const REQUEST_V2: Record<AdapterTipe, string> = {
     "dua hal yang berbeda. Dua kunci harus dua hal BERBEDA yang sama-sama disebut bacaan, bukan dua kalimat yang maknanya " +
     "sama. Dua pilihan lainnya harus salah menurut bacaan; jangan memakai anggota lain dari daftar yang sama dengan kunci " +
     "sebagai pilihan salah. Setiap pertanyaan diakhiri '(pilih dua)'.",
+  cerita_multi:
+    "Buat {n} soal cerita pilihan ganda dengan tepat DUA jawaban benar. Setiap soal diawali 'skenario': cerita singkat " +
+    "tentang situasi sehari-hari yang menerapkan isi bacaan, tanpa menyebutkan jawabannya. 'pertanyaan' menanyakan hal " +
+    "tentang skenario itu yang memiliki tepat DUA hal BERBEDA yang sama-sama benar menurut bacaan, bukan dua kalimat yang " +
+    "maknanya sama. Dua pilihan lainnya harus salah menurut bacaan; jangan memakai anggota lain dari daftar yang sama dengan " +
+    "kunci sebagai pilihan salah. Pakai nama tokoh yang beragam. Setiap pertanyaan diakhiri '(pilih dua)'.",
 }
 
 export const RULES_V2 =
@@ -154,12 +163,14 @@ export function adapterVariationUserMessage(
 /** Token budget per call, scaled to the questions requested and tight enough to
  *  bound degenerate json_schema repetition loops before they stall a batch. */
 export function adapterMaxTokens(jumlah: number, tipe?: AdapterTipe): number {
-  return tipe === "cerita" ? 180 + 240 * jumlah : 140 + 180 * jumlah
+  return isStoryTipe(tipe) ? 180 + 240 * jumlah : 140 + 180 * jumlah
 }
 
 export function adapterSchema(tipe: AdapterTipe, jumlah: number) {
+  const story = isStoryTipe(tipe)
+  const multi = isMultiTipe(tipe)
   const props: Record<string, unknown> = {
-    ...(tipe === "cerita" ? { skenario: { type: "string" } } : {}),
+    ...(story ? { skenario: { type: "string" } } : {}),
     pertanyaan: { type: "string" },
     opsi: {
       type: "object",
@@ -170,11 +181,11 @@ export function adapterSchema(tipe: AdapterTipe, jumlah: number) {
     kunci: {
       type: "array",
       items: { type: "string", enum: ["A", "B", "C", "D"] },
-      minItems: tipe === "multi" ? 2 : 1,
-      maxItems: tipe === "multi" ? 2 : 1,
+      minItems: multi ? 2 : 1,
+      maxItems: multi ? 2 : 1,
     },
   }
-  const required = tipe === "cerita" ? ["skenario", "pertanyaan", "opsi", "kunci"] : ["pertanyaan", "opsi", "kunci"]
+  const required = story ? ["skenario", "pertanyaan", "opsi", "kunci"] : ["pertanyaan", "opsi", "kunci"]
   return {
     type: "object",
     properties: {
@@ -231,9 +242,9 @@ export function parseAdapterReply(raw: string, tipe: AdapterTipe): AdapterSoal[]
     if (new Set(Object.values(options).map((v) => v.toLowerCase())).size !== LETTERS.length) continue
     const kunci = Array.isArray(s?.kunci) ? (s.kunci as unknown[]).filter((k): k is string => typeof k === "string") : []
     const keys = [...new Set(kunci)].filter((k) => LETTERS.includes(k)).sort()
-    if (keys.length !== (tipe === "multi" ? 2 : 1)) continue
+    if (keys.length !== (isMultiTipe(tipe) ? 2 : 1)) continue
     const skenario = typeof s?.skenario === "string" ? s.skenario.trim() : undefined
-    if (tipe === "cerita" && !skenario) continue
+    if (isStoryTipe(tipe) && !skenario) continue
     out.push({ pertanyaan, opsi: options, kunci: keys, ...(skenario ? { skenario } : {}) })
   }
   return out

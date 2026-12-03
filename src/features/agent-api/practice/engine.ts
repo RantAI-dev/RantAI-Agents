@@ -17,7 +17,7 @@
 import {
   checkAmbiguous, checkForeignLanguageRelevance, checkFormat, checkKeySupported, checkNotGiveaway, checkNotMetaQuestion, checkTwinKeys, ensurePickTwo, isDuplicate, varyNames,
 } from "./checks"
-import { cleanQuestion, shuffleOptions, type AdapterSoal, type AdapterTipe } from "./generate-contract"
+import { cleanQuestion, isMultiTipe, MAX_PER_CALL, shuffleOptions, type AdapterSoal, type AdapterTipe } from "./generate-contract"
 import { groupSlots, planSlots, shuffle, splitCalls } from "./plan"
 import type { PracticeType, RejectionReason } from "./types"
 
@@ -60,6 +60,8 @@ export interface EngineDeps {
   ) => Promise<AdapterSoal[] | null | AdapterCallFailure>
   /** The AI checker, or null to skip it (not configured). */
   check: ((s: AdapterSoal, passage: string, mode?: GenerationMode) => Promise<{ ok: boolean; answer: string[] | null }>) | null
+  /** Optional passage-batched AI checker: verifies 1..3 questions from the same passage in one LLM call. */
+  checkBatch?: ((items: AdapterSoal[], passage: string, mode?: GenerationMode) => Promise<Array<{ ok: boolean; answer: string[] | null }>>) | null
   rng?: () => number
 }
 
@@ -178,11 +180,18 @@ export async function buildPracticeSet(
    *  do not force a second round (halving 5-question latency from ~25 s to ~10-14 s). */
   async function generateGroup(g: Group, spare = 0, mode: GenerationMode = "strict"): Promise<Candidate[]> {
     const target = g.n + spare
-    const passages = takePassages(g.topic, target)
+    // Pack up to MAX_PER_CALL (3) questions per passage on medium/large sets so
+    // a 15-question request fires ~6 calls instead of 12 (cutting vLLM load in half
+    // while still spreading across distinct passages).
+    const maxPassages = target <= 4 ? target : Math.max(4, Math.ceil(target / MAX_PER_CALL))
+    const passages = takePassages(g.topic, maxPassages)
     const out: Candidate[] = []
-    // A passage counts as "used" for this group from the moment a call is
-    // made on it; the number counts its questions accepted for the group, so
-    // a refill that must reuse one can pick the least productive.
+    // Passages already tried in THIS generateGroup call (including timed-out ones),
+    // so refill moves to a different passage instead of re-hammering the timed-out one.
+    const triedInGroup = new Set<Passage>()
+    // A passage counts as "used" for this group once a call actually returned
+    // output (not on a transient timeout/error), so a transient timeout never
+    // tricks the engine into declaring every passage exhausted.
     const markCall = (p: Passage) => {
       if (!g.used.has(p)) g.used.set(p, 0)
     }
@@ -194,7 +203,7 @@ export async function buildPracticeSet(
     }
     const call = async (passage: Passage, n: number): Promise<AdapterSoal[] | null> => {
       if (args.signal?.aborted) return null
-      markCall(passage)
+      triedInGroup.add(passage)
       adapterCalls++
       // One retry: a broken or empty reply is usually gone on the second draw.
       // Skip the inline retry on timeout so one bad passage never burns 2x timeoutMs (60 s);
@@ -203,41 +212,49 @@ export async function buildPracticeSet(
       if (isFailure(first)) {
         first.failure === "timeout" ? adapterTimeouts++ : adapterErrors++
         if (first.failure === "timeout") return null
+      } else {
+        markCall(passage)
       }
       if (args.signal?.aborted) return null
       if (Array.isArray(first) && first.length) return first
       const second = await deps.generate(g.tipe, n, passage.text, args.signal, mode, g.topic.topic)
-      if (isFailure(second)) second.failure === "timeout" ? adapterTimeouts++ : adapterErrors++
+      if (isFailure(second)) {
+        second.failure === "timeout" ? adapterTimeouts++ : adapterErrors++
+      } else {
+        markCall(passage)
+      }
       return isFailure(second) ? null : second
     }
-    const calls = splitCalls(target, passages.length)
+    const calls = splitCalls(target, passages.length, maxPassages)
     const firstRound = await Promise.all(calls.map((c) => call(passages[c.passage], c.n)))
     firstRound.forEach((list, i) => take(list, passages[calls[i].passage]))
     const all = queue.get(g.topic.topic)!
-    /** Refill passages: ones this group has not used yet, fewest-accepted otherwise. */
+    /** Refill passages: ones not tried in this group yet, fewest-accepted otherwise. */
     const pickExtra = (): Passage => {
-      const unused = all.filter((p) => !g.used.has(p))
+      const unused = all.filter((p) => !g.used.has(p) && !triedInGroup.has(p))
       if (unused.length > 0) {
         const p = unused[0]
-        markCall(p)
+        triedInGroup.add(p)
         return p
       }
       return [...all].sort((a, b) => (g.used.get(a) ?? 0) - (g.used.get(b) ?? 0))[0]
     }
     for (let round = 0; round < 2 && out.length < g.n && !args.signal?.aborted; round++) {
-      const unusedCount = all.filter((p) => !g.used.has(p)).length
+      const unusedCount = all.filter((p) => !g.used.has(p) && !triedInGroup.has(p)).length
       if (unusedCount === 0) break
       const before = out.length
       const missing = g.n - out.length
-      const extra = Array.from({ length: Math.min(missing, unusedCount) }, () => pickExtra())
-      const more = await Promise.all(extra.map((p) => call(p, 1)))
-      more.forEach((list, i) => take(list, extra[i]))
+      const extraCount = Math.min(Math.max(1, Math.ceil(missing / MAX_PER_CALL)), unusedCount)
+      const extra = Array.from({ length: extraCount }, () => pickExtra())
+      const refillCalls = splitCalls(missing, extra.length, extra.length)
+      const more = await Promise.all(refillCalls.map((c) => call(extra[c.passage], c.n)))
+      more.forEach((list, i) => take(list, extra[refillCalls[i].passage]))
       if (out.length === before) break
     }
     return out.slice(0, target).map((s) => {
       let q: Candidate = { ...s, pertanyaan: cleanQuestion(s.pertanyaan) }
       if (q.skenario) q = { ...q, skenario: cleanQuestion(q.skenario) }
-      return g.tipe === "multi" ? ensurePickTwo(q) : q
+      return isMultiTipe(g.tipe) ? ensurePickTwo(q) : q
     })
   }
 
@@ -250,8 +267,8 @@ export async function buildPracticeSet(
         const poolSize = queue.get(g.topic.topic)?.length ?? 0
         const spare =
           args.verify && poolSize >= 2
-            ? roundIndex === 0 && g.n >= 3
-              ? Math.min(g.n <= 6 ? 2 : 3, poolSize - 1)
+            ? roundIndex === 0 && g.n >= 2
+              ? Math.min(g.n <= 2 ? 1 : g.n <= 6 ? 2 : 3, poolSize - 1)
               : roundIndex === 1 && g.n >= 1
                 ? Math.min(2, poolSize - 1)
                 : 0
@@ -305,12 +322,41 @@ export async function buildPracticeSet(
       }
     }
 
+    const checkBatch = args.verify ? deps.checkBatch ?? null : null
     const check = args.verify ? deps.check : null
-    if (check) emit("checking")
-    const verdicts = check
-      ? await Promise.all(candidates.map(({ s }) => check(s, s.passage.text, mode)))
-      : candidates.map(() => ({ ok: true, answer: null as string[] | null }))
-    if (check) checksRun += candidates.length
+    if (checkBatch || check) emit("checking")
+    let verdicts: Array<{ ok: boolean; answer: string[] | null }>
+    if (checkBatch) {
+      // Group candidates by passage (up to MAX_PER_CALL per batch) so 3 questions
+      // from the same passage are verified in 1 LLM call instead of 3.
+      const byPassage = new Map<Passage, number[]>()
+      candidates.forEach(({ s }, idx) => {
+        const list = byPassage.get(s.passage) ?? []
+        list.push(idx)
+        byPassage.set(s.passage, list)
+      })
+      const batches: Array<{ passage: Passage; indices: number[] }> = []
+      for (const [passage, indices] of byPassage.entries()) {
+        for (let i = 0; i < indices.length; i += MAX_PER_CALL) {
+          batches.push({ passage, indices: indices.slice(i, i + MAX_PER_CALL) })
+        }
+      }
+      verdicts = new Array(candidates.length)
+      const batchResults = await Promise.all(
+        batches.map((b) => checkBatch(b.indices.map((idx) => candidates[idx].s), b.passage.text, mode)),
+      )
+      batches.forEach((b, bi) => {
+        b.indices.forEach((idx, j) => {
+          verdicts[idx] = batchResults[bi]?.[j] ?? { ok: true, answer: null }
+        })
+      })
+      checksRun += batches.length
+    } else if (check) {
+      verdicts = await Promise.all(candidates.map(({ s }) => check(s, s.passage.text, mode)))
+      checksRun += candidates.length
+    } else {
+      verdicts = candidates.map(() => ({ ok: true, answer: null as string[] | null }))
+    }
 
     const got = new Map<Group, number>()
     candidates.forEach(({ g, s }, i) => {
@@ -356,14 +402,20 @@ export async function buildPracticeSet(
     ) {
       break
     }
+    const roundTimeoutsBefore = adapterTimeouts
+    const roundErrorsBefore = adapterErrors
     const got = await runRound(short.map((s) => s.group), round)
+    const roundHadInfraFailure = adapterTimeouts > roundTimeoutsBefore || adapterErrors > roundErrorsBefore
     for (const { group, origin } of short) {
       const added = got.get(group) ?? 0
       have.set(origin, (have.get(origin) ?? 0) + added)
       const totalPassages = queue.get(origin.topic.topic)?.length ?? 0
       // Zero new accepted questions after trying every passage (or in variation mode)
-      // means another round will only produce duplicates or rejections.
-      if (added === 0 && (round >= 1 || origin.used.size >= totalPassages)) exhausted.add(origin)
+      // means another round will only produce duplicates or rejections — unless
+      // Round 0 failed only due to transient timeouts/errors.
+      if (added === 0 && (round >= 1 || (!roundHadInfraFailure && origin.used.size >= totalPassages))) {
+        exhausted.add(origin)
+      }
     }
     short = want
       .filter((g) => !exhausted.has(g))

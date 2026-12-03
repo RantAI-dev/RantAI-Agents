@@ -1,9 +1,12 @@
 import { describe, expect, it } from "bun:test"
-import { CHECKER_CALL } from "./checker"
+import { aiCheckBatch, CHECKER_CALL, judgeCheckerBatch } from "./checker"
 import { checkForeignLanguageRelevance, checkKeySupported, checkNotGiveaway, checkNotMetaQuestion } from "./checks"
 import { buildPracticeSet } from "./engine"
-import { adapterMaxTokens, adapterSystem, cleanQuestion, gradeLevelLabel, subjectPedagogyHint } from "./generate-contract"
+import { adapterMaxTokens, adapterSchema, adapterSystem, cleanQuestion, gradeLevelLabel, parseAdapterReply, subjectPedagogyHint } from "./generate-contract"
+import { planSlots } from "./plan"
+import { PracticeLimiter } from "./limiter"
 import { isForeignLanguageMapel, notExplanation, passagesForPractice, stripExercises, stripFigureCaption } from "./passages"
+import { splitCalls } from "./plan"
 
 describe("practice quality guards (passages, prompt, meta-question filter)", () => {
   it("strips Kurikulum Merdeka chapter-cover ISBN/author boilerplate and audio instructions", () => {
@@ -376,13 +379,14 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
 
   it("uses Round-1 parallel spare buffer so 5-question sets absorb 2 rejections in a single round", async () => {
     const facts = [
-      { key: "klorofil", text: "Daun hijau mengandung klorofil untuk fotosintesis.", q: "Pigmen hijau pada daun untuk fotosintesis disebut apa?", bad: ["hemoglobin", "melanin", "keratin"] },
-      { key: "gravitasi", text: "Bumi menarik benda ke pusatnya karena gaya gravitasi.", q: "Gaya tarik bumi terhadap benda bermassa dinamakan apa?", bad: ["gesekan", "listrik", "pegas"] },
-      { key: "mitokondria", text: "Respirasi sel menghasilkan energi di dalam mitokondria.", q: "Organel sel tempat respirasi menghasilkan ATP adalah?", bad: ["ribosom", "vakuola", "lisosom"] },
-      { key: "merkurius", text: "Planet terdekat dari matahari adalah Merkurius.", q: "Planet manakah yang orbitnya paling dekat dengan matahari?", bad: ["venus", "saturnus", "neptunus"] },
-      { key: "oksigen", text: "Manusia menghirup gas oksigen untuk bernapas.", q: "Gas apakah yang dibutuhkan paru-paru saat inhalasi?", bad: ["helium", "argon", "metana"] },
-      { key: "jantung", text: "Organ jantung memompa darah ke seluruh pembuluh tubuh.", q: "Organ tubuh pemompa darah dalam sistem peredaran adalah?", bad: ["lambung", "pankreas", "trakea"] },
-      { key: "evaporasi", text: "Air laut berubah menjadi uap melalui proses evaporasi.", q: "Perubahan wujud cair menjadi gas karena panas disebut?", bad: ["kondensasi", "sublimasi", "pembekuan"] },
+      { key: "klorofil", key2: "fotosintesis", text: "Daun hijau mengandung klorofil untuk fotosintesis.", q: "Pigmen hijau pada daun untuk fotosintesis disebut apa?", bad: ["hemoglobin", "melanin", "keratin"] },
+      { key: "gravitasi", key2: "bumi", text: "Bumi menarik benda ke pusatnya karena gaya gravitasi.", q: "Gaya tarik bumi terhadap benda bermassa dinamakan apa?", bad: ["gesekan", "listrik", "pegas"] },
+      { key: "mitokondria", key2: "respirasi", text: "Respirasi sel menghasilkan energi di dalam mitokondria.", q: "Organel sel tempat respirasi menghasilkan ATP adalah?", bad: ["ribosom", "vakuola", "lisosom"] },
+      { key: "merkurius", key2: "matahari", text: "Planet terdekat dari matahari adalah Merkurius.", q: "Planet manakah yang orbitnya paling dekat dengan matahari?", bad: ["venus", "saturnus", "neptunus"] },
+      { key: "oksigen", key2: "bernapas", text: "Manusia menghirup gas oksigen untuk bernapas.", q: "Gas apakah yang dibutuhkan paru-paru saat inhalasi?", bad: ["helium", "argon", "metana"] },
+      { key: "jantung", key2: "darah", text: "Organ jantung memompa darah ke seluruh pembuluh tubuh.", q: "Organ tubuh pemompa darah dalam sistem peredaran adalah?", bad: ["lambung", "pankreas", "trakea"] },
+      { key: "evaporasi", key2: "uap", text: "Air laut berubah menjadi uap melalui proses evaporasi.", q: "Perubahan wujud cair menjadi gas karena panas disebut?", bad: ["kondensasi", "sublimasi", "pembekuan"] },
+      { key: "stomata", key2: "daun", text: "Pertukaran gas pada daun berlangsung lewat stomata.", q: "Mulut daun tempat pertukaran gas tumbuhan disebut?", bad: ["xilem", "floem", "korteks"] },
     ]
     const passages = facts.map((f) => ({ title: "Buku", section: null, text: f.text }))
     let roundWaves = 0
@@ -396,22 +400,24 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
         verify: true,
       },
       {
-        generate: async (_tipe, n, passage) => {
+        generate: async (tipe, n, passage) => {
           if (inFlight === 0) roundWaves++
           inFlight++
           await Promise.resolve()
           inFlight--
           const f = facts.find((x) => passage.toLowerCase().includes(x.key))!
-          return Array.from({ length: n }, () => ({
-            pertanyaan: f.q,
-            opsi: { A: f.key, B: f.bad[0], C: f.bad[1], D: f.bad[2] },
-            kunci: ["A"],
+          return Array.from({ length: n }, (_, i) => ({
+            pertanyaan: i === 0 ? f.q : `Berdasarkan sains dasar, jelaskan ulang: ${f.q} [butir ${i + 1}]`,
+            opsi: tipe === "multi"
+              ? { A: f.key, B: f.key2, C: f.bad[0], D: f.bad[1] }
+              : { A: f.key, B: f.bad[0], C: f.bad[1], D: f.bad[2] },
+            kunci: tipe === "multi" ? ["A", "B"] : ["A"],
           }))
         },
-        // Reject the first 2 candidates; the 2 parallel spares keep total rounds = 1!
-        check: async () => {
+        // Reject the first 2 candidates; the parallel spares keep total rounds = 1!
+        check: async (s) => {
           checkCalls++
-          return { ok: checkCalls > 2, answer: checkCalls > 2 ? ["A"] : ["B"] }
+          return { ok: checkCalls > 2, answer: checkCalls > 2 ? s.kunci : ["D"] }
         },
         rng: () => 0.5,
       },
@@ -531,5 +537,264 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
     expect(modesSeen).toContain("variation")
     expect(checkModesSeen).toContain("variation")
     expect(res.questions.length).toBe(3)
+  })
+
+  it("enforces PracticeLimiter max concurrency under Promise.all and drops aborted waiters cleanly", async () => {
+    const limiter = new PracticeLimiter(4)
+    let active = 0
+    let peak = 0
+    let completed = 0
+
+    const tasks = Array.from({ length: 24 }, async () => {
+      const slot = await limiter.acquire({ maxQueueWaitMs: 5_000 })
+      expect(slot.ok).toBe(true)
+      if (!slot.ok) return
+      active++
+      if (active > peak) peak = active
+      await new Promise((r) => setTimeout(r, 8))
+      active--
+      completed++
+      slot.release()
+    })
+
+    await Promise.all(tasks)
+    expect(completed).toBe(24)
+    expect(peak).toBe(4)
+    expect(limiter.stats()).toEqual({ active: 0, queued: 0, max: 4 })
+
+    // Aborted queued waiter never consumes a slot
+    const tiny = new PracticeLimiter(1)
+    const held = await tiny.acquire()
+    expect(held.ok).toBe(true)
+    const ac = new AbortController()
+    const queuedPromise = tiny.acquire({ signal: ac.signal, maxQueueWaitMs: 5_000 })
+    expect(tiny.stats().queued).toBe(1)
+    ac.abort()
+    const abortedRes = await queuedPromise
+    expect(abortedRes).toEqual({ ok: false, reason: "aborted" })
+    expect(tiny.stats().queued).toBe(0)
+    if (held.ok) held.release()
+    expect(tiny.stats().active).toBe(0)
+  })
+
+  it("packs 15-question sets into 6 generate calls + 6 passage-batched checker calls and verifies positive/negative batch verdicts", async () => {
+    expect(splitCalls(18, 12, 6)).toEqual([0, 1, 2, 3, 4, 5].map((passage) => ({ passage, n: 3 })))
+    // Backward compatibility without maxPassages:
+    expect(splitCalls(5, 5)).toEqual([0, 1, 2, 3, 4].map((passage) => ({ passage, n: 1 })))
+
+    // Batch verdict positive + negative + fail-open controls:
+    expect(judgeCheckerBatch('{"benar":[["A"],["B"],["C"]]}', [["A"], ["D"], ["C"]])).toEqual([
+      { ok: true, answer: ["A"] },
+      { ok: false, answer: ["B"] },
+      { ok: true, answer: ["C"] },
+    ])
+    expect(judgeCheckerBatch(null, [["A"], ["B"]])).toEqual([
+      { ok: true, answer: null },
+      { ok: true, answer: null },
+    ])
+
+    // End-to-end 15-question build with 12 passages + checkBatch:
+    const passages = Array.from({ length: 12 }, (_, i) => ({
+      title: "IPA",
+      section: `Bagian ${i + 1}`,
+      text: `Fotosintesis pada bagian ${i + 1} menghasilkan glukosa${i}, oksigen${i}, dan energi${i} melalui klorofil${i} di kloroplas${i}.`,
+    }))
+    let genCalls = 0
+    let batchCheckCalls = 0
+    let seq = 0
+    const res = await buildPracticeSet(
+      { topics: [{ topic: "Fotosintesis", passages }], count: 15, type: "mcq_normal", verify: true },
+      {
+        generate: async (_tipe, n, passage) => {
+          genCalls++
+          const m = passage.match(/bagian (\d+)/)
+          const idx = m ? Number(m[1]) - 1 : 0
+          return Array.from({ length: n }, () => {
+            seq++
+            return {
+              pertanyaan: `Zat penting nomor ${seq} pada proses fotosintesis bagian ${idx + 1} adalah?`,
+              opsi: { A: `glukosa${idx}`, B: `pengecohA${seq}`, C: `pengecohB${seq}`, D: `pengecohC${seq}` },
+              kunci: ["A"],
+            }
+          })
+        },
+        check: null,
+        checkBatch: async (items, passage, mode) => {
+          batchCheckCalls++
+          return aiCheckBatch(
+            async () => JSON.stringify({ benar: items.map(() => ["A"]) }),
+            items,
+            passage,
+            mode,
+          )
+        },
+        rng: () => 0.42,
+      },
+    )
+    expect(res.questions).toHaveLength(15)
+    // mcq_normal packs tunggal (10+3 -> 5 calls) + multi (5+2 -> 4 calls) = 9 generate + 9 batch-check calls
+    // (still half of the old 18+ single-question calls, while delivering both single and multi!).
+    expect(genCalls).toBeLessThanOrEqual(9)
+    expect(batchCheckCalls).toBeLessThanOrEqual(9)
+    expect(res.questions.some((q) => q.tipe === "tunggal")).toBe(true)
+    expect(res.questions.some((q) => q.tipe === "multi")).toBe(true)
+  })
+
+  it("survives 15 concurrent users x 15 questions under a bounded limiter without false exhaustion or 502", async () => {
+    const limiter = new PracticeLimiter(8)
+    let inFlight = 0
+    let peakInFlight = 0
+    let seq = 0
+
+    const passages = Array.from({ length: 12 }, (_, i) => ({
+      title: "IPA",
+      section: `Sub ${i + 1}`,
+      text: `Klorofil${i} menyerap cahaya matahari untuk mengubah air dan karbon dioksida menjadi glukosa${i} dan oksigen${i}.`,
+    }))
+
+    const runUser = () =>
+      buildPracticeSet(
+        { topics: [{ topic: "Fotosintesis", passages }], count: 15, type: "mcq_normal", verify: true },
+        {
+          generate: async (_tipe, n, passage) => {
+            const slot = await limiter.acquire({ maxQueueWaitMs: 10_000 })
+            if (!slot.ok) return { failure: "timeout" }
+            try {
+              inFlight++
+              if (inFlight > peakInFlight) peakInFlight = inFlight
+              await new Promise((r) => setTimeout(r, 4))
+              const m = passage.match(/Klorofil(\d+)/)
+              const idx = m ? Number(m[1]) : 0
+              return Array.from({ length: n }, () => {
+                seq++
+                return {
+                  pertanyaan: `Molekul hasil fotosintesis nomor ${seq} yang dibentuk dengan klorofil${idx} adalah?`,
+                  opsi: { A: `glukosa${idx}`, B: `salahA${seq}`, C: `salahB${seq}`, D: `salahC${seq}` },
+                  kunci: ["A"],
+                }
+              })
+            } finally {
+              inFlight--
+              slot.release()
+            }
+          },
+          check: null,
+          checkBatch: async (items) => {
+            const slot = await limiter.acquire({ maxQueueWaitMs: 10_000 })
+            if (!slot.ok) return items.map(() => ({ ok: true, answer: null }))
+            try {
+              inFlight++
+              if (inFlight > peakInFlight) peakInFlight = inFlight
+              await new Promise((r) => setTimeout(r, 2))
+              return items.map(() => ({ ok: true, answer: ["A"] }))
+            } finally {
+              inFlight--
+              slot.release()
+            }
+          },
+          rng: () => 0.3,
+        },
+      )
+
+    const results = await Promise.all(Array.from({ length: 15 }, () => runUser()))
+    expect(results.every((r) => r.questions.length === 15)).toBe(true)
+    expect(results.every((r) => r.adapterTimeouts === 0)).toBe(true)
+    expect(peakInFlight).toBeLessThanOrEqual(8)
+    expect(limiter.stats()).toEqual({ active: 0, queued: 0, max: 8 })
+  })
+
+  it("does not falsely exhaust a topic after a transient Round-1 timeout and rejects skenario peran / fokus utama bab", async () => {
+    expect(
+      checkNotMetaQuestion({
+        pertanyaan: "Dalam skenario peran di kelas, apa yang harus dikatakan siswa B?",
+        opsi: { A: "Halo", B: "Permisi", C: "Terima kasih", D: "Maaf" },
+        kunci: ["A"],
+      }),
+    ).toBe(false)
+    expect(
+      checkNotMetaQuestion({
+        pertanyaan: "Apa fokus utama yang akan dipelajari dalam Bab 1?",
+        opsi: { A: "Sapaan", B: "Angka", C: "Warna", D: "Waktu" },
+        kunci: ["A"],
+      }),
+    ).toBe(false)
+
+    let calls = 0
+    const res = await buildPracticeSet(
+      {
+        topics: [
+          {
+            topic: "Pecahan",
+            passages: [
+              { title: "Mat", section: "1", text: "Persen adalah pecahan perseratusan, misalnya 25/100 = 25%." },
+            ],
+          },
+        ],
+        count: 1,
+        type: "mcq_normal",
+        verify: false,
+      },
+      {
+        generate: async () => {
+          calls++
+          // First attempt times out transiently; Round 2 must recover instead of giving up!
+          if (calls === 1) return { failure: "timeout" }
+          return [
+            {
+              pertanyaan: "Bentuk persen dari 25/100 adalah?",
+              opsi: { A: "25%", B: "2,5%", C: "250%", D: "0,25%" },
+              kunci: ["A"],
+            },
+          ]
+        },
+        check: null,
+        rng: () => 0.5,
+      },
+    )
+    expect(res.adapterTimeouts).toBe(1)
+    expect(res.questions).toHaveLength(1)
+  })
+
+  it("plans single+multi mixes for mcq_normal, mcq_story (with cerita_multi), and mcq_mixed", () => {
+    const t = [{ topic: "IPA" }]
+    const normal5 = planSlots(t, 5, "mcq_normal", () => 0.5).map((s) => s.tipe)
+    expect(normal5.filter((x) => x === "tunggal").length).toBe(3)
+    expect(normal5.filter((x) => x === "multi").length).toBe(2)
+
+    const story5 = planSlots(t, 5, "mcq_story", () => 0.5).map((s) => s.tipe)
+    expect(story5.filter((x) => x === "cerita").length).toBe(3)
+    expect(story5.filter((x) => x === "cerita_multi").length).toBe(2)
+
+    const mixed10 = planSlots(t, 10, "mcq_mixed", () => 0.5).map((s) => s.tipe)
+    expect(mixed10).toContain("tunggal")
+    expect(mixed10).toContain("multi")
+    expect(mixed10).toContain("cerita")
+    expect(mixed10).toContain("cerita_multi")
+    expect(mixed10.length).toBe(10)
+
+    expect(planSlots(t, 1, "mcq_normal", () => 0.5).map((s) => s.tipe)).toEqual(["tunggal"])
+    expect(planSlots(t, 1, "mcq_story", () => 0.5).map((s) => s.tipe)).toEqual(["cerita"])
+
+    const schema = adapterSchema("cerita_multi", 1)
+    expect(schema.properties.soal.items.required).toEqual(["skenario", "pertanyaan", "opsi", "kunci"])
+    expect(schema.properties.soal.items.properties.kunci.minItems).toBe(2)
+    expect(adapterMaxTokens(3, "cerita_multi")).toBe(900)
+
+    const parsed = parseAdapterReply(
+      JSON.stringify({
+        soal: [
+          {
+            skenario: "Rina mengamati sel tumbuhan di laboratorium.",
+            pertanyaan: "Dua organel khas sel tumbuhan adalah... (pilih dua)",
+            opsi: { A: "Dinding sel", B: "Kloroplas", C: "Sentriol", D: "Flagela" },
+            kunci: ["A", "B"],
+          },
+        ],
+      }),
+      "cerita_multi",
+    )
+    expect(parsed?.length).toBe(1)
+    expect(parsed?.[0].skenario).toContain("Rina")
+    expect(parsed?.[0].kunci).toEqual(["A", "B"])
   })
 })

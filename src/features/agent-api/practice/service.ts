@@ -29,12 +29,13 @@ import { getChatProvider, resolveModelId } from "@/lib/llm/provider"
 import { resolveRequestedGroupIds } from "../service"
 import { listMapelForAssistant, resolveMapel } from "../mapel"
 import { groundingOf } from "../grounding"
-import { aiCheck } from "./checker"
+import { aiCheck, aiCheckBatch } from "./checker"
 import { chatJson, resolveEndpoint } from "./client"
 import { buildPracticeSet, type Passage, type TopicMaterial } from "./engine"
 import { explain } from "./explain"
+import { getPracticeLimiter } from "./limiter"
 import {
-  adapterMaxTokens, adapterSchema, adapterSystem, adapterUserMessage, adapterVariationUserMessage, parseAdapterReply, toPracticeQuestion,
+  adapterMaxTokens, adapterSchema, adapterSystem, adapterUserMessage, adapterVariationUserMessage, isMultiTipe, parseAdapterReply, toPracticeQuestion,
 } from "./generate-contract"
 import { gradePractice } from "./grade"
 import { isBreakerError, labelBreakerClosedNotice, labelBreakerOpen, openLabelBreaker } from "./label-breaker"
@@ -132,16 +133,20 @@ async function materiLabels(questions: string[], topic: string, signal?: AbortSi
   for (let attempt = 1; attempt <= 2; attempt++) {
     const remaining = deadline - Date.now()
     if (remaining <= 0) return null
+    const slot = await getPracticeLimiter().acquire({ signal, maxQueueWaitMs: remaining })
+    if (!slot.ok) return null
     let text: string
     try {
+      const execRemaining = deadline - Date.now()
+      if (execRemaining <= 0) return null
       const { text: reply } = await generateText({
         model: getChatProvider()(resolveModelId(model)),
         prompt: labelPrompt(questions, topic),
-        // Room for a reasoning model to think and still answer; the reply itself
-        // is under a hundred tokens.
-        maxOutputTokens: 4000,
+        // Tight ceiling for non-reasoning local models while still giving enough
+        // room for 20 short materi titles (~300 tokens) or brief reasoning.
+        maxOutputTokens: 1000,
         maxRetries: 0,
-        abortSignal: AbortSignal.timeout(remaining),
+        abortSignal: AbortSignal.timeout(execRemaining),
       })
       text = reply
     } catch (err) {
@@ -149,6 +154,8 @@ async function materiLabels(questions: string[], topic: string, signal?: AbortSi
       console.warn(`[V1 Practice] materi labels failed: ${message.slice(0, 120)}`)
       if (isBreakerError(message)) openLabelBreaker(message)
       return null
+    } finally {
+      slot.release()
     }
     const labels = parseMateriLabels(text, questions.length)
     if (labels) return labels
@@ -417,7 +424,7 @@ async function generatePracticeSet(
         type: input.practice_type,
         verify: input.verify,
         mapel: input.mapel,
-        maxElapsedMs: input.total_questions <= 6 ? 25_000 : 48_000,
+        maxElapsedMs: input.total_questions <= 6 ? 25_000 : 55_000,
         signal: opts.signal,
         onProgress: opts.onProgress
           ? (info) => opts.onProgress!({
@@ -457,6 +464,13 @@ async function generatePracticeSet(
                 const reply = await chatJson(checkerEndpoint, m, { ...o, signal: opts.signal })
                 return reply.ok ? reply.text : null
               }, s, passage, mode)
+          : null,
+        checkBatch: checkerEndpoint
+          ? (items, passage, mode = "strict") =>
+              aiCheckBatch(async (m, o) => {
+                const reply = await chatJson(checkerEndpoint, m, { ...o, signal: opts.signal })
+                return reply.ok ? reply.text : null
+              }, items, passage, mode)
           : null,
       },
     )
@@ -509,7 +523,7 @@ async function generatePracticeSet(
     const questions = result.questions.map((s, i) => {
       // The explanation quotes the passage this question was written from.
       const derived = explain(s, [s.passage], s.topic)
-      return toPracticeQuestion(s, i, s.tipe === "multi", {
+      return toPracticeQuestion(s, i, isMultiTipe(s.tipe), {
         materi: labels?.[i] ?? derived.materi,
         pembahasan: derived.pembahasan,
         topic: s.topic,

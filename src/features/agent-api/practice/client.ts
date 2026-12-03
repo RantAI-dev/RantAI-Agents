@@ -7,6 +7,7 @@
  * maps to an LlmProvider holding its baseUrl and key.
  */
 import { ensureProviderRegistryLoaded, getProviderRegistry } from "@/lib/llm/provider-registry"
+import { getPracticeLimiter } from "./limiter"
 
 export interface ModelEndpoint {
   baseUrl: string
@@ -62,8 +63,19 @@ export async function chatJson(
     timeoutMs: number
     repetitionPenalty?: number
     signal?: AbortSignal
+    /** Optional max time (ms) to wait in the in-process concurrency queue before starting the request. */
+    maxQueueWaitMs?: number
   },
 ): Promise<ChatJsonResult> {
+  const slot = await getPracticeLimiter().acquire({
+    signal: opts.signal,
+    maxQueueWaitMs: opts.maxQueueWaitMs,
+  })
+  if (!slot.ok) {
+    return { ok: false, failure: slot.reason === "aborted" ? "aborted" : "timeout" }
+  }
+  // Execution timeout starts AFTER acquiring a slot, so waiting in the FIFO
+  // queue under multi-user load never triggers false 30 s timeouts / 502s.
   const timeout = AbortSignal.timeout(opts.timeoutMs)
   const signal = opts.signal
     ? typeof AbortSignal.any === "function"
@@ -101,5 +113,7 @@ export async function chatJson(
     if (name === "TimeoutError") return { ok: false, failure: "timeout" }
     console.warn(`[V1 Practice] ${endpoint.model} call failed: ${(err as Error).message?.slice(0, 120)}`)
     return { ok: false, failure: "network" }
+  } finally {
+    slot.release()
   }
 }
