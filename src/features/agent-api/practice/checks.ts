@@ -73,7 +73,7 @@ export function checkFormat(s: AdapterSoal): boolean {
  * ("apa yang harus dilakukan siswa setelah menyimak audio"). Costs 0 tokens.
  */
 const META_QUESTION_RE =
-  /\b(?:penulis\s+buku|siapa(?:kah)?\s+(?:saja\s+)?penulis|penerbit\s+buku|nomor\s+isbn|\bisbn\b|tahun\s+terbit\s+buku|kode\s+qr|qr\s+code|audio\s+\d+(?:\.\d+)?|tautan\s+audio|bukupusbuk|harus\s+dilakukan\s+siswa\s+setelah\s+(?:menyimak|membaca|mengucap|mendengar)|setelah\s+(?:mengucap(?:kan)?\s+ulang|menyimak\s+audio|memindai\s+kode\s+qr)|dalam\s+instruksi\s+tersebut)\b/i
+  /\b(?:penulis\s+buku|siapa(?:kah)?\s+(?:saja\s+)?penulis|penerbit\s+buku|nomor\s+isbn|\bisbn\b|tahun\s+terbit\s+buku|kode\s+qr|qr\s+code|audio\s+\d+(?:\.\d+)?|tautan\s+audio|bukupusbuk|harus\s+dilakukan\s+siswa\s+setelah\s+(?:menyimak|membaca|mengucap|mendengar|bab\s+\d+)|setelah\s+(?:mengucap(?:kan)?\s+ulang|menyimak\s+audio|memindai\s+kode\s+qr|bab\s+\d+\s+selesai)|mengisi\s+dengan\s+tanda\s+centang|dalam\s+instruksi\s+tersebut)\b/i
 
 export function checkNotMetaQuestion(s: AdapterSoal): boolean {
   const stem = [s.skenario ?? "", s.pertanyaan].join(" ")

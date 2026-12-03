@@ -207,10 +207,14 @@ export async function buildPracticeSet(
       return [...all].sort((a, b) => (g.used.get(a) ?? 0) - (g.used.get(b) ?? 0))[0]
     }
     for (let round = 0; round < 2 && out.length < g.n && !args.signal?.aborted; round++) {
+      const unusedCount = all.filter((p) => !g.used.has(p)).length
+      if (unusedCount === 0) break
+      const before = out.length
       const missing = g.n - out.length
-      const extra = Array.from({ length: Math.min(missing, all.length * 2) }, () => pickExtra())
+      const extra = Array.from({ length: Math.min(missing, unusedCount) }, () => pickExtra())
       const more = await Promise.all(extra.map((p) => call(p, 1)))
       more.forEach((list, i) => take(list, extra[i]))
+      if (out.length === before) break
     }
     return out.slice(0, g.n).map((s) => {
       let q: Candidate = { ...s, pertanyaan: cleanQuestion(s.pertanyaan) }
@@ -289,6 +293,7 @@ export async function buildPracticeSet(
 
   const want: Group[] = groups.map((g) => ({ topic: g.topic, tipe: g.tipe, n: g.n, used: new Map<Passage, number>() }))
   const have = new Map<Group, number>()
+  const exhausted = new Set<Group>()
   // Each round asks only for what is still missing; `origin` credits a round's
   // short group back to the group it came from. The spread keeps a regen
   // group on its origin's `used` map, so it avoids passages that already
@@ -296,8 +301,16 @@ export async function buildPracticeSet(
   let short: Array<{ group: Group; origin: Group }> = want.map((g) => ({ group: g, origin: g }))
   for (let round = 0; round < MAX_ROUNDS && short.length && !args.signal?.aborted; round++) {
     const got = await runRound(short.map((s) => s.group))
-    for (const { group, origin } of short) have.set(origin, (have.get(origin) ?? 0) + (got.get(group) ?? 0))
+    for (const { group, origin } of short) {
+      const added = got.get(group) ?? 0
+      have.set(origin, (have.get(origin) ?? 0) + added)
+      const totalPassages = queue.get(origin.topic.topic)?.length ?? 0
+      // Zero new accepted questions after trying every passage in the pool means
+      // another low-temperature round on the same text will only produce duplicates.
+      if (added === 0 && origin.used.size >= totalPassages) exhausted.add(origin)
+    }
     short = want
+      .filter((g) => !exhausted.has(g))
       .map((g) => ({ g, n: g.n - (have.get(g) ?? 0) }))
       .filter(({ n }) => n > 0)
       .map(({ g, n }) => ({ group: { ...g, n }, origin: g }))

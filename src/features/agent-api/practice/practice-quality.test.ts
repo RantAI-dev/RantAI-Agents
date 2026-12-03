@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { checkNotMetaQuestion } from "./checks"
+import { buildPracticeSet } from "./engine"
 import { adapterSystem, gradeLevelLabel, subjectPedagogyHint } from "./generate-contract"
 import { notExplanation, stripExercises } from "./passages"
 
@@ -82,5 +83,44 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
         kunci: ["A"],
       }),
     ).toBe(true)
+
+    // Reflection checklist question must be rejected
+    expect(
+      checkNotMetaQuestion({
+        pertanyaan: "Apa yang harus dilakukan siswa setelah Bab 3 selesai?",
+        opsi: { A: "Mengisi dengan tanda centang", B: "Membaca", C: "Menulis", D: "Tidur" },
+        kunci: ["A"],
+      }),
+    ).toBe(false)
+  })
+
+  it("early-stops retries when all passages are exhausted and a round yields zero new unique questions", async () => {
+    let calls = 0
+    const res = await buildPracticeSet(
+      {
+        topics: [{ topic: "Diriku", passages: [{ title: "Buku", section: null, text: "Wirya memakai baju putih dan dasi merah ke sekolah setiap hari Senin." }] }],
+        count: 5,
+        type: "mcq_normal",
+        verify: true,
+      },
+      {
+        generate: async () => {
+          calls++
+          return [
+            {
+              pertanyaan: "Apa warna baju yang dipakai Wirya?",
+              opsi: { A: "Merah", B: "Biru", C: "Putih", D: "Hijau" },
+              kunci: ["C"],
+            },
+          ]
+        },
+        check: null,
+        rng: () => 0.5,
+      },
+    )
+    expect(res.questions.length).toBe(1)
+    // Without early-stop on exhausted duplicate passages this burned 3 full rounds (>6 calls);
+    // with early-stop it halts right after verifying no new questions emerge.
+    expect(calls).toBeLessThanOrEqual(4)
   })
 })

@@ -42,7 +42,7 @@ import { requestedTopics, type PracticeGenerateInput, type PracticeGradeInput, t
 
 const JSON_HEADERS = { "Content-Type": "application/json" }
 /** Retrieved prose chunks kept per topic as candidate passages. */
-const MAX_PASSAGES_PER_TOPIC = 8
+const MAX_PASSAGES_PER_TOPIC = 12
 const MIN_CHUNK_CHARS = 120
 /** Per adapter call. A healthy call takes ~12 s; story calls that degenerate run to this. */
 const ADAPTER_TIMEOUT_MS = 120_000
