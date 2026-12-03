@@ -99,7 +99,9 @@ const PUBLISHER_META_MARKERS = [
   "kata pengantar", "buku ini selalu diperbaiki", "saran dan masukan",
   "setelah mempelajari bab ini", "setelah mempelajari materi ini", "setelah mempelajari pelajaran ini",
   "setelah menyelesaikan bab", "setelah menyelesaikan pelajaran",
-  "kamu telah selesai menyelesaikan",
+  "kamu telah selesai menyelesaikan", "kamu sudah menyelesaikan bab",
+  "检讨反思", "檢討反思", "jiǎntǎo fansī",
+  "teka-teki silang", "teka teki silang",
   "bagaimana pendapatmu mengenai pelajaran", "jumlah bintang yang kau warnai",
   "tingkat kepercayaanmu terhadap kemampuanmu", "tanda centang",
   "pada bab ini, kamu akan", "pada bab ini kalian akan", "pada bab ini, kalian akan",
@@ -172,6 +174,7 @@ const EXERCISE_BLOCKS = [
   "Lembar Kerja Peserta Didik", "Soal Latihan", "Penilaian Akhir",
   "Refleksi Akhir", "Refleksi Diri", "Refleksi Pembelajaran",
   "Peta Materi", "Peta Konsep", "Lembar Refleksi",
+  "Teka-teki silang", "Teka-Teki Silang", "Teka teki silang",
 ]
 
 /** Remove exercise sections from a passage, keeping the explanatory prose. */

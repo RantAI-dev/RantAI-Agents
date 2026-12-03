@@ -165,9 +165,12 @@ export async function buildPracticeSet(
     args.onProgress({ stage: s, delivered, adapter_calls: adapterCalls })
   }
 
-  /** One group's questions, spread over passages, near-duplicates refilled. */
-  async function generateGroup(g: Group): Promise<Candidate[]> {
-    const passages = takePassages(g.topic, g.n)
+  /** One group's questions, spread over passages, near-duplicates refilled.
+   *  `spare` adds parallel buffer candidates on Round 1 so 1-2 checker rejections
+   *  do not force a second round (halving 5-question latency from ~25 s to ~10-14 s). */
+  async function generateGroup(g: Group, spare = 0): Promise<Candidate[]> {
+    const target = g.n + spare
+    const passages = takePassages(g.topic, target)
     const out: Candidate[] = []
     // A passage counts as "used" for this group from the moment a call is
     // made on it; the number counts its questions accepted for the group, so
@@ -199,7 +202,7 @@ export async function buildPracticeSet(
       if (isFailure(second)) second.failure === "timeout" ? adapterTimeouts++ : adapterErrors++
       return isFailure(second) ? null : second
     }
-    const calls = splitCalls(g.n, passages.length)
+    const calls = splitCalls(target, passages.length)
     const firstRound = await Promise.all(calls.map((c) => call(passages[c.passage], c.n)))
     firstRound.forEach((list, i) => take(list, passages[calls[i].passage]))
     const all = queue.get(g.topic.topic)!
@@ -223,7 +226,7 @@ export async function buildPracticeSet(
       more.forEach((list, i) => take(list, extra[i]))
       if (out.length === before) break
     }
-    return out.slice(0, g.n).map((s) => {
+    return out.slice(0, target).map((s) => {
       let q: Candidate = { ...s, pertanyaan: cleanQuestion(s.pertanyaan) }
       if (q.skenario) q = { ...q, skenario: cleanQuestion(q.skenario) }
       return g.tipe === "multi" ? ensurePickTwo(q) : q
@@ -231,9 +234,18 @@ export async function buildPracticeSet(
   }
 
   /** One round: generate for every short group, verify, keep what passes. */
-  async function runRound(short: Group[]): Promise<Map<Group, number>> {
+  async function runRound(short: Group[], roundIndex: number): Promise<Map<Group, number>> {
     emit("generating")
-    const generated = await Promise.all(short.map(async (g) => ({ g, list: await generateGroup(g) })))
+    const generated = await Promise.all(
+      short.map(async (g) => {
+        const poolSize = queue.get(g.topic.topic)?.length ?? 0
+        const spare =
+          roundIndex === 0 && args.verify && g.n >= 3 && poolSize >= 2
+            ? Math.min(g.n <= 6 ? 2 : 3, poolSize - 1)
+            : 0
+        return { g, list: await generateGroup(g, spare) }
+      }),
+    )
     const candidates: Array<{ g: Group; s: Candidate }> = []
     for (const { g, list } of generated) {
       for (const s of list) {
@@ -280,6 +292,8 @@ export async function buildPracticeSet(
 
     const got = new Map<Group, number>()
     candidates.forEach(({ g, s }, i) => {
+      // Stop once this group has already met its exact slot count (Round-1 spare buffer).
+      if ((got.get(g) ?? 0) >= g.n) return
       const v = verdicts[i]
       if (!v.ok) {
         const key = [...s.kunci].sort().join(", ")
@@ -311,7 +325,7 @@ export async function buildPracticeSet(
   // produced accepted questions for this group.
   let short: Array<{ group: Group; origin: Group }> = want.map((g) => ({ group: g, origin: g }))
   for (let round = 0; round < MAX_ROUNDS && short.length && !args.signal?.aborted; round++) {
-    const got = await runRound(short.map((s) => s.group))
+    const got = await runRound(short.map((s) => s.group), round)
     for (const { group, origin } of short) {
       const added = got.get(group) ?? 0
       have.set(origin, (have.get(origin) ?? 0) + added)

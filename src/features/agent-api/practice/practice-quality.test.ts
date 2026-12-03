@@ -295,4 +295,85 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
     expect(res.adapterTimeouts).toBe(1)
     expect(res.questions.length).toBe(1)
   })
+
+  it("rejects unseen puzzle/visual references (teka-teki silang, gambar di atas, tabel berikut) and Mandarin reflection headers", () => {
+    for (const q of [
+      "Kata apa yang harus diisi pada teka-teki silang tersebut?",
+      "Kata apa yang terdapat di teka teki silang?",
+      "Berdasarkan gambar di atas, organ apa yang ditunjuk?",
+      "Menurut tabel berikut, berapakah suhu mendidih air?",
+      "Apa arti dari istilah 检讨反思?",
+      "Kemampuan apa yang dapat dilakukan siswa terkait aksara Han berdasarkan teks tersebut?",
+    ]) {
+      expect(
+        checkNotMetaQuestion({
+          pertanyaan: q,
+          opsi: { A: "A", B: "B", C: "C", D: "D" },
+          kunci: ["A"],
+        }),
+      ).toBe(false)
+    }
+
+    // Positive control: genuine self-contained question passes
+    expect(
+      checkNotMetaQuestion({
+        pertanyaan: "Organ apa yang berfungsi memompa darah ke seluruh tubuh?",
+        opsi: { A: "Jantung", B: "Paru-paru", C: "Ginjal", D: "Hati" },
+        kunci: ["A"],
+      }),
+    ).toBe(true)
+
+    expect(stripExercises("Teka-teki silang. Isilah kotak mendatar dan menurun berikut.")).toBe("")
+    expect(
+      stripExercises("检讨反思 jiǎntǎo fansī Refleksi Selamat! kamu sudah menyelesaikan bab pertama di buku ini.", {
+        foreignLanguage: true,
+      }),
+    ).toBe("")
+  })
+
+  it("uses Round-1 parallel spare buffer so 5-question sets absorb 2 rejections in a single round", async () => {
+    const facts = [
+      { key: "klorofil", text: "Daun hijau mengandung klorofil untuk fotosintesis.", q: "Pigmen hijau pada daun untuk fotosintesis disebut apa?", bad: ["hemoglobin", "melanin", "keratin"] },
+      { key: "gravitasi", text: "Bumi menarik benda ke pusatnya karena gaya gravitasi.", q: "Gaya tarik bumi terhadap benda bermassa dinamakan apa?", bad: ["gesekan", "listrik", "pegas"] },
+      { key: "mitokondria", text: "Respirasi sel menghasilkan energi di dalam mitokondria.", q: "Organel sel tempat respirasi menghasilkan ATP adalah?", bad: ["ribosom", "vakuola", "lisosom"] },
+      { key: "merkurius", text: "Planet terdekat dari matahari adalah Merkurius.", q: "Planet manakah yang orbitnya paling dekat dengan matahari?", bad: ["venus", "saturnus", "neptunus"] },
+      { key: "oksigen", text: "Manusia menghirup gas oksigen untuk bernapas.", q: "Gas apakah yang dibutuhkan paru-paru saat inhalasi?", bad: ["helium", "argon", "metana"] },
+      { key: "jantung", text: "Organ jantung memompa darah ke seluruh pembuluh tubuh.", q: "Organ tubuh pemompa darah dalam sistem peredaran adalah?", bad: ["lambung", "pankreas", "trakea"] },
+      { key: "evaporasi", text: "Air laut berubah menjadi uap melalui proses evaporasi.", q: "Perubahan wujud cair menjadi gas karena panas disebut?", bad: ["kondensasi", "sublimasi", "pembekuan"] },
+    ]
+    const passages = facts.map((f) => ({ title: "Buku", section: null, text: f.text }))
+    let roundWaves = 0
+    let inFlight = 0
+    let checkCalls = 0
+    const res = await buildPracticeSet(
+      {
+        topics: [{ topic: "Sains", passages }],
+        count: 5,
+        type: "mcq_normal",
+        verify: true,
+      },
+      {
+        generate: async (_tipe, n, passage) => {
+          if (inFlight === 0) roundWaves++
+          inFlight++
+          await Promise.resolve()
+          inFlight--
+          const f = facts.find((x) => passage.toLowerCase().includes(x.key))!
+          return Array.from({ length: n }, () => ({
+            pertanyaan: f.q,
+            opsi: { A: f.key, B: f.bad[0], C: f.bad[1], D: f.bad[2] },
+            kunci: ["A"],
+          }))
+        },
+        // Reject the first 2 candidates; the 2 parallel spares keep total rounds = 1!
+        check: async () => {
+          checkCalls++
+          return { ok: checkCalls > 2, answer: checkCalls > 2 ? ["A"] : ["B"] }
+        },
+        rng: () => 0.5,
+      },
+    )
+    expect(res.questions.length).toBe(5)
+    expect(roundWaves).toBe(1)
+  })
 })

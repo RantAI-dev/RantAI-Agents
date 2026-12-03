@@ -121,7 +121,7 @@ export const RULES_V2 =
   "anggota lain dari kelompok itu sebagai pilihan salah.\n" +
   "- Jangan menukar isi antarkategori (misalnya nilai satu sila dengan sila lain, atau fungsi satu alat dengan alat lain), " +
   "kecuali bacaan menyatakannya dengan jelas.\n" +
-  "- Siswa TIDAK melihat bacaan ini, jadi soal harus bisa dipahami tanpa bacaan. Jangan menulis 'menurut bacaan' atau 'menurut teks'.\n" +
+  "- Siswa TIDAK melihat bacaan, gambar, tabel, diagram, infografik, atau teka-teki silang dari buku, jadi soal harus bisa dipahami dan dijawab sendiri tanpa melihat buku. Jangan menulis 'menurut bacaan', 'menurut teks', 'gambar tersebut', 'tabel di atas', atau 'teka-teki silang tersebut'.\n" +
   "- Tulis kalimat biasa di setiap kolom. Jangan menulis tanda kurung kurawal atau potongan soal lain di dalam teks.\n" +
   "- 'kunci' diisi huruf pilihan yang benar."
 
