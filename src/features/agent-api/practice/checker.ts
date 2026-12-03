@@ -53,7 +53,7 @@ export function judgeChecker(reply: string | null, key: string[]): { ok: boolean
 }
 
 /** Call settings for the checker: deterministic, and the reply is a handful of letters. */
-export const CHECKER_CALL = { temperature: 0, maxTokens: 60, schemaName: "periksa", schema: CHECKER_SCHEMA, timeoutMs: 60_000 }
+export const CHECKER_CALL = { temperature: 0, maxTokens: 60, schemaName: "periksa", schema: CHECKER_SCHEMA, timeoutMs: 20_000 }
 
 export function checkerMessages(s: AdapterSoal, passage: string): ChatMessage[] {
   return [{ role: "system", content: CHECKER_SYSTEM }, { role: "user", content: checkerUserMessage(s, passage) }]

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test"
+import { CHECKER_CALL } from "./checker"
 import { checkNotMetaQuestion } from "./checks"
 import { buildPracticeSet } from "./engine"
-import { adapterSystem, gradeLevelLabel, subjectPedagogyHint } from "./generate-contract"
+import { adapterMaxTokens, adapterSystem, gradeLevelLabel, subjectPedagogyHint } from "./generate-contract"
 import { notExplanation, stripExercises } from "./passages"
 
 describe("practice quality guards (passages, prompt, meta-question filter)", () => {
@@ -122,5 +123,12 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
     // Without early-stop on exhausted duplicate passages this burned 3 full rounds (>6 calls);
     // with early-stop it halts right after verifying no new questions emerge.
     expect(calls).toBeLessThanOrEqual(4)
+  })
+
+  it("caps adapterMaxTokens by question type and keeps checker timeout tight", () => {
+    expect(adapterMaxTokens(3, "tunggal")).toBe(680)
+    expect(adapterMaxTokens(3, "cerita")).toBe(900)
+    expect(adapterMaxTokens(2, "tunggal")).toBe(500)
+    expect(CHECKER_CALL.timeoutMs).toBe(20_000)
   })
 })

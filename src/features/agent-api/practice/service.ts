@@ -45,7 +45,8 @@ const JSON_HEADERS = { "Content-Type": "application/json" }
 const MAX_PASSAGES_PER_TOPIC = 12
 const MIN_CHUNK_CHARS = 120
 /** Per adapter call. A healthy call takes ~12 s; story calls that degenerate run to this. */
-const ADAPTER_TIMEOUT_MS = 120_000
+const ADAPTER_TIMEOUT_MS = 30_000
+const ADAPTER_REPETITION_PENALTY = 1.08
 /** Temperature of the blind tests the measured quality was taken at. */
 const ADAPTER_TEMPERATURE = 0.1
 /** Total budget for the labelling model, retries included (issue 11). */
@@ -360,7 +361,8 @@ async function generatePracticeSet(
             [{ role: "system", content: system }, { role: "user", content: adapterUserMessage(tipe, n, passage) }],
             {
               temperature: ADAPTER_TEMPERATURE,
-              maxTokens: adapterMaxTokens(n),
+              maxTokens: adapterMaxTokens(n, tipe),
+              repetitionPenalty: ADAPTER_REPETITION_PENALTY,
               schemaName: "soal",
               schema: adapterSchema(tipe, n),
               timeoutMs: ADAPTER_TIMEOUT_MS,

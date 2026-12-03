@@ -126,9 +126,10 @@ export function adapterUserMessage(tipe: AdapterTipe, jumlah: number, passage: s
   return `Bacaan:\n[1] ${passage}\n\n${REQUEST_V2[tipe].replace("{n}", String(jumlah))}\n${RULES_V2}`
 }
 
-/** Token budget per call, scaled to the questions requested. */
-export function adapterMaxTokens(jumlah: number): number {
-  return 400 + 340 * jumlah
+/** Token budget per call, scaled to the questions requested and tight enough to
+ *  bound degenerate json_schema repetition loops before they stall a batch. */
+export function adapterMaxTokens(jumlah: number, tipe?: AdapterTipe): number {
+  return tipe === "cerita" ? 180 + 240 * jumlah : 140 + 180 * jumlah
 }
 
 export function adapterSchema(tipe: AdapterTipe, jumlah: number) {

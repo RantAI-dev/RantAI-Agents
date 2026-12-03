@@ -54,7 +54,15 @@ function extraBody(): Record<string, unknown> {
 export async function chatJson(
   endpoint: ModelEndpoint,
   messages: ChatMessage[],
-  opts: { temperature: number; maxTokens: number; schemaName: string; schema: unknown; timeoutMs: number; signal?: AbortSignal },
+  opts: {
+    temperature: number
+    maxTokens: number
+    schemaName: string
+    schema: unknown
+    timeoutMs: number
+    repetitionPenalty?: number
+    signal?: AbortSignal
+  },
 ): Promise<ChatJsonResult> {
   const timeout = AbortSignal.timeout(opts.timeoutMs)
   const signal = opts.signal
@@ -74,6 +82,7 @@ export async function chatJson(
         model: endpoint.model,
         temperature: opts.temperature,
         max_tokens: opts.maxTokens,
+        ...(opts.repetitionPenalty !== undefined ? { repetition_penalty: opts.repetitionPenalty } : {}),
         messages,
         response_format: { type: "json_schema", json_schema: { name: opts.schemaName, schema: opts.schema } },
         ...extraBody(),
