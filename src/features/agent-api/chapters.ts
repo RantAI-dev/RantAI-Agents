@@ -68,6 +68,9 @@ export interface Chapter {
   /** 0-based page of the stored original, the same base as every other
    *  `page` in this API. Null when the source could not place it. */
   page: number | null
+  /** Short 1-sentence summary of the concrete learning material in this
+   *  chapter (especially useful when the book's chapter title is poetic). */
+  description?: string
   /** Topics under this chapter. Only the precomputed source supplies them;
    *  optional so the outline/KB/chunk sources and existing clients keep the
    *  same wire shape. */
@@ -481,6 +484,7 @@ export async function chaptersForDocument(doc: DocumentRow, route: RemoteRoute |
       page: c.page,
       documentId: doc.id,
       documentTitle: doc.title,
+      ...(c.description ? { description: c.description } : {}),
       ...(c.topics ? { topics: c.topics.map((t) => ({ title: t.title, page: t.page })) } : {}),
     }))
   }

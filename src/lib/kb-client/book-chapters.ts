@@ -42,6 +42,8 @@ export interface BookChapter {
   title: string
   number: number | null
   page: number | null
+  /** Short 1-sentence summary of the chapter's concrete curriculum concepts. */
+  description?: string
   /** Omitted when the scanner found no topics — the wire shape is optional. */
   topics?: BookTopic[]
 }
@@ -95,7 +97,15 @@ function parseBook(entry: unknown): BookChapter[] | null {
         topics.push({ title: t.title, page: t.page })
       }
     }
-    chapters.push({ title: c.title, number: c.number as number | null, page: c.page, ...(topics ? { topics } : {}) })
+    const description =
+      typeof c.description === "string" && c.description.trim().length > 0 ? c.description.trim() : undefined
+    chapters.push({
+      title: c.title,
+      number: c.number as number | null,
+      page: c.page,
+      ...(description ? { description } : {}),
+      ...(topics ? { topics } : {}),
+    })
   }
   return chapters
 }

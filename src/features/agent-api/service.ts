@@ -18,7 +18,7 @@ import {
 } from "@/lib/rag"
 import { retrieveForGroups } from "./kb-retrieval"
 import { ChapterScopeUnavailableError } from "./chapter-scope-error"
-import { chapterRetrievalQuery, resolveChapterScope, type ChapterScope } from "./chapter-scope"
+import { chapterPromptNote, chapterRetrievalQuery, resolveChapterScope, type ChapterScope } from "./chapter-scope"
 import {
   scoreSources,
   type ChunkLike,
@@ -550,6 +550,7 @@ export async function runV1ChatCompletion(
           )
         }
         chapterScope = scoped.scope
+        systemPrompt += chapterPromptNote(chapterScope)
       }
 
       // Directory listing — same as chat-public; gives the model the full doc

@@ -67,6 +67,23 @@ export function checkFormat(s: AdapterSoal): boolean {
   return !/['"](pertanyaan|opsi|kunci|skenario|soal)['"]\s*:|\}\s*\]|\]\s*\}|\{\s*['"][A-D]['"]\s*:/.test(text)
 }
 
+/**
+ * Meta-question guard: rejects questions about textbook publishing metadata
+ * (author, publisher, ISBN, QR/audio number) or classroom activity instructions
+ * ("apa yang harus dilakukan siswa setelah menyimak audio"). Costs 0 tokens.
+ */
+const META_QUESTION_RE =
+  /\b(?:penulis\s+buku|siapa(?:kah)?\s+(?:saja\s+)?penulis|penerbit\s+buku|nomor\s+isbn|\bisbn\b|tahun\s+terbit\s+buku|kode\s+qr|qr\s+code|audio\s+\d+(?:\.\d+)?|tautan\s+audio|bukupusbuk|harus\s+dilakukan\s+siswa\s+setelah\s+(?:menyimak|membaca|mengucap|mendengar)|setelah\s+(?:mengucap(?:kan)?\s+ulang|menyimak\s+audio|memindai\s+kode\s+qr)|dalam\s+instruksi\s+tersebut)\b/i
+
+export function checkNotMetaQuestion(s: AdapterSoal): boolean {
+  const stem = [s.skenario ?? "", s.pertanyaan].join(" ")
+  if (META_QUESTION_RE.test(stem)) return false
+  // Also reject when an option literally cites ISBN or Kementerian Pendidikan publisher credit
+  const opts = Object.values(s.opsi).join(" ")
+  if (/\bisbn\s*:|\b978-\d{3}-/i.test(opts)) return false
+  return true
+}
+
 /** Minimum share of a key's content words that must appear in the passage. */
 export const KEY_SUPPORT_MIN = 0.5
 

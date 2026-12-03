@@ -165,7 +165,13 @@ async function topicMaterial(
   // grounding threshold), everything else by the in-process engine as before.
   // With a resolved `chapter`, the search runs inside that chapter only
   // (chapter-scope.ts) and has no unscoped fallback.
-  const { result: retrieved, groundedMinScore } = await retrieveForGroups(topic, {
+  // When `chapter` carries a concrete curriculum description, fold it into the
+  // retrieval query so poetic chapter titles ("Hal yang Baik bagi Tubuh",
+  // "Rawon Surabaya, Enak") still pull core lesson prose rather than cover pages.
+  const retrievalQuery = scope.chapter?.description
+    ? `${topic}. ${scope.chapter.description}`
+    : topic
+  const { result: retrieved, groundedMinScore } = await retrieveForGroups(retrievalQuery, {
     groupIds: scope.chapter ? scope.chapter.groupIds : scope.groupIds,
     organizationId: scope.organizationId ?? undefined,
     ...(scope.chapter ? { scope: scope.chapter.remote } : {}),
@@ -323,7 +329,11 @@ async function generatePracticeSet(
       const groups = await prisma.knowledgeBaseGroup.findMany({ where: { id: { in: groupIds } }, select: { name: true } })
       grade = gradeFromGroupNames(groups.map((g) => g.name))
     }
-    const system = adapterSystem(grade)
+    const system = adapterSystem(grade, {
+      mapel: input.mapel,
+      chapterTitle: chapterScope?.title,
+      chapterDescription: chapterScope?.description,
+    })
 
     const generateStart = Date.now()
     const result = await buildPracticeSet(

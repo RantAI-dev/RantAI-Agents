@@ -15,7 +15,7 @@
  * Model calls are injected (`deps`) so the flow is testable without a model.
  */
 import {
-  checkAmbiguous, checkFormat, checkKeySupported, checkTwinKeys, ensurePickTwo, isDuplicate, varyNames,
+  checkAmbiguous, checkFormat, checkKeySupported, checkNotMetaQuestion, checkTwinKeys, ensurePickTwo, isDuplicate, varyNames,
 } from "./checks"
 import { cleanQuestion, shuffleOptions, type AdapterSoal, type AdapterTipe } from "./generate-contract"
 import { groupSlots, planSlots, shuffle, splitCalls } from "./plan"
@@ -128,7 +128,7 @@ export async function buildPracticeSet(
   }
 
   const rejected: Record<RejectionReason, number> = {
-    format: 0, key_unsupported: 0, twin_keys: 0, ambiguous: 0, ai_checker: 0, duplicate: 0,
+    format: 0, meta_question: 0, key_unsupported: 0, twin_keys: 0, ambiguous: 0, ai_checker: 0, duplicate: 0,
   }
   const rejectedExamples: RejectedExample[] = []
   const reject = (s: AdapterSoal, reason: RejectionReason, detail: string) => {
@@ -226,6 +226,10 @@ export async function buildPracticeSet(
     const candidates: Array<{ g: Group; s: Candidate }> = []
     for (const { g, list } of generated) {
       for (const s of list) {
+        if (!checkNotMetaQuestion(s)) {
+          reject(s, "meta_question", "question asks about textbook metadata or classroom activity instruction")
+          continue
+        }
         if (!args.verify) {
           candidates.push({ g, s })
           continue

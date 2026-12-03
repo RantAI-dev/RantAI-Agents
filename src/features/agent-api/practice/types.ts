@@ -91,7 +91,7 @@ export const PracticeQuestionSchema = z.object({
 export type PracticeQuestion = z.infer<typeof PracticeQuestionSchema>
 
 export const REJECTION_REASONS = [
-  "format", "key_unsupported", "twin_keys", "ambiguous", "ai_checker", "duplicate",
+  "format", "meta_question", "key_unsupported", "twin_keys", "ambiguous", "ai_checker", "duplicate",
 ] as const
 export type RejectionReason = (typeof REJECTION_REASONS)[number]
 

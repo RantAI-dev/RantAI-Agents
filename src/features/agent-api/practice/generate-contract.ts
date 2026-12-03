@@ -29,12 +29,67 @@ export function gradeNumber(kelas: string | number | null | undefined): string {
   return (String(kelas ?? "").match(/[0-9]+/) ?? ["8"])[0]
 }
 
-export function adapterSystem(kelas: string | number | null | undefined): string {
+export function gradeLevelLabel(grade: number): { jenjang: string; pedagogy: string } {
+  if (grade >= 1 && grade <= 6) {
+    return {
+      jenjang: "SD/MI",
+      pedagogy: "gunakan kalimat pendek, bahasa sederhana, konkret, dan mudah dipahami anak SD",
+    }
+  }
+  if (grade >= 10 && grade <= 12) {
+    return {
+      jenjang: "SMA/MA/SMK",
+      pedagogy: "uji pemahaman mendalam, analisis, dan penerapan konsep tingkat SMA/SMK",
+    }
+  }
+  return {
+    jenjang: "SMP/MTs",
+    pedagogy: "uji pemahaman konsep dan penerapannya dalam situasi sehari-hari",
+  }
+}
+
+export function subjectPedagogyHint(mapel: string | null | undefined): string {
+  const m = (mapel ?? "").trim().toLowerCase()
+  if (!m) return ""
+  if (/bahasa\s+(jepang|inggris|korea|mandarin|arab|jerman|prancis|asing)/.test(m)) {
+    return " Fokuskan soal pada arti kosakata/ungkapan, pola kalimat, tata bahasa, atau pemahaman percakapan bahasa target."
+  }
+  if (/bahasa\s+indonesia/.test(m)) {
+    return " Fokuskan soal pada ciri, struktur, tujuan, atau kaidah kebahasaan teks — bukan fakta kesehatan/sosial sambil lalu di dalam contoh teks."
+  }
+  return ""
+}
+
+export interface PracticePromptContext {
+  mapel?: string | null
+  chapterTitle?: string | null
+  chapterDescription?: string | null
+}
+
+export function adapterSystem(
+  kelas: string | number | null | undefined,
+  ctx?: PracticePromptContext,
+): string {
+  const gNum = gradeNumber(kelas)
+  const { jenjang, pedagogy } = gradeLevelLabel(Number(gNum))
+  const mapel = ctx?.mapel?.trim()
+  const role = mapel ? `guru ${mapel}` : "guru"
+  const chTitle = ctx?.chapterTitle?.trim()
+  const chDesc = ctx?.chapterDescription?.trim()
+  const chapterLine = chTitle
+    ? chDesc
+      ? `\nFokus materi bab: "${chTitle}" — ${chDesc}`
+      : `\nFokus materi bab: "${chTitle}".`
+    : ""
+  const mapelHint = subjectPedagogyHint(mapel)
   return (
-    `Kamu guru yang menyusun soal latihan untuk siswa SMP kelas ${gradeNumber(kelas)} di Indonesia. ` +
-    "Soal, pilihan, dan kunci jawaban HANYA boleh berdasarkan bacaan yang diberikan. " +
-    "Jangan mengarang fakta di luar bacaan. " +
-    "Setiap soal harus punya jawaban yang pasti: guru yang membaca bacaan itu harus setuju bahwa kunci benar dan semua pilihan lain salah."
+    `Kamu adalah ${role} yang menyusun soal latihan berkualitas untuk siswa ${jenjang} kelas ${gNum} di Indonesia.${chapterLine}\n` +
+    `Sesuaikan bahasa dan kedalaman berpikir untuk ${jenjang} kelas ${gNum} (${pedagogy}).${mapelHint}\n` +
+    "Prinsip wajib:\n" +
+    "1. Soal, pilihan, dan kunci jawaban HANYA boleh berdasarkan materi pelajaran di bacaan. Jangan mengarang fakta di luar bacaan.\n" +
+    "2. Uji penguasaan materi inti (konsep, kosakata/tata bahasa/ungkapan, struktur teks, sebab-akibat, perhitungan, atau penerapan nyata).\n" +
+    "3. DILARANG KERAS membuat soal tentang metadata buku (nama penulis, editor, penerbit, kementerian, ISBN, tahun terbit, nomor halaman/audio/QR code) maupun instruksi aktivitas kelas (misalnya 'apa yang harus dilakukan siswa setelah menyimak audio/membaca teks').\n" +
+    "4. Setiap soal harus punya jawaban yang pasti: guru yang membaca bacaan itu harus setuju bahwa kunci benar dan semua pilihan lain jelas salah."
   )
 }
 

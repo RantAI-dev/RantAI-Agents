@@ -81,11 +81,22 @@ function startsWithNumber(k: string): boolean {
 const EXERCISE_VERBS = [
   "Jelaskan", "Sebutkan", "Tuliskan", "Buatlah", "Carilah", "Ceritakanlah", "Diskusikan",
   "Perhatikan", "Amatilah", "Isilah", "Pilihlah", "Jawablah", "Lengkapilah", "Bandingkan", "Coba ",
+  "Simaklah", "Simak ", "Ucapkanlah", "Ucapkan ", "Dengarkan ", "Kerjakan ", "Bacalah ",
+]
+
+/** Publisher/ISBN/author boilerplate printed on Kurikulum Merdeka chapter cover pages. */
+const PUBLISHER_META_MARKERS = [
+  "ISBN", "Penulis :", "Penulis:", "Penelaah :", "Penelaah:", "Penyunting :", "Penyunting:",
+  "Ilustrator :", "Ilustrator:", "KEMENTERIAN PENDIDIKAN", "Kementerian Pendidikan",
+  "Kemendikdasmen", "Kemendikbud", "Kemdikbud", "Pusat Perbukuan", "Hak Cipta",
+  "bukupusbuk.id", "QR Code", "Tautan Audio", "Audio 1.", "Audio 2.", "Audio 3.",
+  "Audio 4.", "Audio 5.", "Audio 6.", "Audio 7.", "Audio 8.", "Audio 9.",
 ]
 
 /** A sentence that is NOT explanatory text. */
 export function notExplanation(k: string): boolean {
   if (EXERCISE_VERBS.some((p) => k.startsWith(p))) return true
+  if (PUBLISHER_META_MARKERS.some((m) => k.includes(m))) return true
   if (k.includes("....") || k.includes("…")) return true // fill-in-the-blank
   if (k.includes("A.") && k.includes("B.")) return true // multiple-choice options
   if (k.includes("?")) return true // a question, also one merged mid-chunk
@@ -94,7 +105,7 @@ export function notExplanation(k: string): boolean {
   if (startsWithNumber(k)) return true // numbered exercise item
   if (k.includes("(1)") && k.includes("(2)")) return true // statements for a multiple-choice item
   if (k.includes("Apa yang kamu perlukan") || k.includes("Apa yang harus kamu lakukan")) return true
-  if (k.includes("Sumber: Dok") || k.includes("Ayo, Kita") || k.includes("Kemdikbud")) return true
+  if (k.includes("Sumber: Dok") || k.includes("Ayo, Kita") || k.includes("Pada bab ini kamu akan")) return true
   if (k.includes("##")) return true // a markdown heading merged into a sentence
   return false
 }
