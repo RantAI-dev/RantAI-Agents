@@ -19,6 +19,11 @@ export const CHECKER_SYSTEM =
   "Kamu pemeriksa soal pilihan ganda untuk siswa SMP. Nilailah HANYA berdasarkan bacaan yang diberikan, " +
   "bukan pengetahuan umummu."
 
+export const CHECKER_VARIATION_SYSTEM =
+  "Kamu pemeriksa soal pilihan ganda untuk siswa di Indonesia. Periksa kebenaran setiap pilihan berdasarkan " +
+  "materi buku yang diberikan serta kaidah ilmu, perhitungan, atau tata bahasa yang baku. Pastikan tepat pilihan " +
+  "yang benar secara konsep/perhitungan/bahasa, dan kosongkan jika tidak ada jawaban yang benar."
+
 export const CHECKER_SCHEMA = {
   type: "object",
   properties: { benar: { type: "array", items: { type: "string", enum: ["A", "B", "C", "D"] }, minItems: 0, maxItems: 4 } },
@@ -34,6 +39,17 @@ export function checkerUserMessage(s: AdapterSoal, passage: string): string {
   return (
     `Bacaan:\n${passage}\n\nSoal:\n${soal}\n\nSebutkan SEMUA huruf pilihan yang benar menurut bacaan. Bisa satu, bisa lebih ` +
     "dari satu. Jika tidak ada pilihan yang benar menurut bacaan, kosongkan."
+  )
+}
+
+export function checkerVariationUserMessage(s: AdapterSoal, passage: string): string {
+  const soal =
+    (s.skenario ? `Skenario: ${s.skenario}\n` : "") +
+    `Pertanyaan: ${s.pertanyaan}\n` +
+    ["A", "B", "C", "D"].map((l) => `${l}. ${s.opsi[l]}`).join("\n")
+  return (
+    `Materi buku acuan:\n${passage}\n\nSoal penerapan:\n${soal}\n\nSebutkan SEMUA huruf pilihan yang benar secara konsep, ` +
+    "perhitungan, atau bahasa sesuai materi bab tersebut. Bisa satu, bisa lebih dari satu. Jika tidak ada yang benar, kosongkan."
   )
 }
 
@@ -55,8 +71,10 @@ export function judgeChecker(reply: string | null, key: string[]): { ok: boolean
 /** Call settings for the checker: deterministic, and the reply is a handful of letters. */
 export const CHECKER_CALL = { temperature: 0, maxTokens: 60, schemaName: "periksa", schema: CHECKER_SCHEMA, timeoutMs: 20_000 }
 
-export function checkerMessages(s: AdapterSoal, passage: string): ChatMessage[] {
-  return [{ role: "system", content: CHECKER_SYSTEM }, { role: "user", content: checkerUserMessage(s, passage) }]
+export function checkerMessages(s: AdapterSoal, passage: string, mode: "strict" | "variation" = "strict"): ChatMessage[] {
+  return mode === "variation"
+    ? [{ role: "system", content: CHECKER_VARIATION_SYSTEM }, { role: "user", content: checkerVariationUserMessage(s, passage) }]
+    : [{ role: "system", content: CHECKER_SYSTEM }, { role: "user", content: checkerUserMessage(s, passage) }]
 }
 
 /**
@@ -67,6 +85,7 @@ export async function aiCheck(
   call: (messages: ChatMessage[], opts: typeof CHECKER_CALL) => Promise<string | null>,
   s: AdapterSoal,
   passage: string,
+  mode: "strict" | "variation" = "strict",
 ): Promise<{ ok: boolean; answer: string[] | null }> {
-  return judgeChecker(await call(checkerMessages(s, passage), CHECKER_CALL), s.kunci)
+  return judgeChecker(await call(checkerMessages(s, passage, mode), CHECKER_CALL), s.kunci)
 }

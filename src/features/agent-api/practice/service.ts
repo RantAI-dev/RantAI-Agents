@@ -34,7 +34,7 @@ import { chatJson, resolveEndpoint } from "./client"
 import { buildPracticeSet, type Passage, type TopicMaterial } from "./engine"
 import { explain } from "./explain"
 import {
-  adapterMaxTokens, adapterSchema, adapterSystem, adapterUserMessage, parseAdapterReply, toPracticeQuestion,
+  adapterMaxTokens, adapterSchema, adapterSystem, adapterUserMessage, adapterVariationUserMessage, parseAdapterReply, toPracticeQuestion,
 } from "./generate-contract"
 import { gradePractice } from "./grade"
 import { isBreakerError, labelBreakerClosedNotice, labelBreakerOpen, openLabelBreaker } from "./label-breaker"
@@ -52,6 +52,8 @@ const ADAPTER_TIMEOUT_MS = 30_000
 const ADAPTER_REPETITION_PENALTY = 1.08
 /** Temperature of the blind tests the measured quality was taken at. */
 const ADAPTER_TEMPERATURE = 0.1
+/** Slightly higher temperature for Round-2+ grounded-variation fallback so fresh examples emerge. */
+const ADAPTER_VARIATION_TEMPERATURE = 0.3
 /** Total budget for the labelling model, retries included (issue 11). */
 const LABEL_TOTAL_MS = 15_000
 /** SSE comment heartbeat so proxies do not cut an idle connection (issue 10). */
@@ -415,6 +417,7 @@ async function generatePracticeSet(
         type: input.practice_type,
         verify: input.verify,
         mapel: input.mapel,
+        maxElapsedMs: input.total_questions <= 6 ? 25_000 : 48_000,
         signal: opts.signal,
         onProgress: opts.onProgress
           ? (info) => opts.onProgress!({
@@ -427,12 +430,16 @@ async function generatePracticeSet(
           : undefined,
       },
       {
-        generate: async (tipe, n, passage, signal) => {
+        generate: async (tipe, n, passage, signal, mode = "strict", topic) => {
+          const userMsg =
+            mode === "variation"
+              ? adapterVariationUserMessage(tipe, n, passage, topic ?? topics[0] ?? "")
+              : adapterUserMessage(tipe, n, passage)
           const reply = await chatJson(
             practiceEndpoint,
-            [{ role: "system", content: system }, { role: "user", content: adapterUserMessage(tipe, n, passage) }],
+            [{ role: "system", content: system }, { role: "user", content: userMsg }],
             {
-              temperature: ADAPTER_TEMPERATURE,
+              temperature: mode === "variation" ? ADAPTER_VARIATION_TEMPERATURE : ADAPTER_TEMPERATURE,
               maxTokens: adapterMaxTokens(n, tipe),
               repetitionPenalty: ADAPTER_REPETITION_PENALTY,
               schemaName: "soal",
@@ -445,11 +452,11 @@ async function generatePracticeSet(
           return parseAdapterReply(reply.text, tipe)
         },
         check: checkerEndpoint
-          ? (s, passage) =>
+          ? (s, passage, mode = "strict") =>
               aiCheck(async (m, o) => {
                 const reply = await chatJson(checkerEndpoint, m, { ...o, signal: opts.signal })
                 return reply.ok ? reply.text : null
-              }, s, passage)
+              }, s, passage, mode)
           : null,
       },
     )

@@ -112,15 +112,35 @@ export function checkForeignLanguageRelevance(s: AdapterSoal, mapel: string | nu
 }
 
 /** Minimum share of a key's content words that must appear in the passage. */
-export const KEY_SUPPORT_MIN = 0.5
+export const KEY_SUPPORT_MIN = 0.35
+
+const EXCEPTION_STEM_RE = /\bkecuali\b|\bexcept\b|\bbukan\s+(?:termasuk|merupakan|bagian|ciri)\b/i
+
+/**
+ * Giveaway / tautology guard: rejects circular questions where the answer key's
+ * content words are already spelled out verbatim inside the question stem itself
+ * (e.g. "Bentuk suku kata yang terdiri dari konsonan, vokal, dan batchim adalah..."
+ * -> "Konsonan + Vokal + Batchim"). Explicit A-or-B choice stems ("atau" / "or")
+ * and short 1-2 word keys are exempt. Costs 0 tokens.
+ */
+export function checkNotGiveaway(s: AdapterSoal): boolean {
+  if (s.kunci.length !== 1) return true
+  if (/\b(?:atau|or)\b/i.test(s.pertanyaan)) return true
+  const keyText = s.opsi[s.kunci[0]] ?? ""
+  const keyWords = contentWords(keyText)
+  if (keyWords.length < 3) return true
+  return coverageOf(keyText, s.pertanyaan) < 0.85
+}
 
 /**
  * Key supported: every key option must be backed by the passage's words (plus
- * the story, for story questions). Below 50% the key was probably invented.
- * Keys that are only numbers are exempt: a computed answer (binary 1011 = 11)
- * is legitimately absent from the text. Drops 3% of good questions, 20% of bad.
+ * the story, for story questions). Below KEY_SUPPORT_MIN the key was probably
+ * invented. Keys that are only numbers, or keys for "kecuali/except" questions
+ * (where the right answer is by definition absent from the listed traits), are
+ * exempt and left to the AI checker.
  */
 export function checkKeySupported(s: AdapterSoal, passage: string): { ok: boolean; lowest: number } {
+  if (EXCEPTION_STEM_RE.test(s.pertanyaan)) return { ok: true, lowest: 1 }
   const ref = new Set(contentWords(passage + (s.skenario ? " " + s.skenario : "")))
   const refStr = [...ref].join(" ")
   const scores = s.kunci.map((k) => {

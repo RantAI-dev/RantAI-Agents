@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { CHECKER_CALL } from "./checker"
-import { checkForeignLanguageRelevance, checkNotMetaQuestion } from "./checks"
+import { checkForeignLanguageRelevance, checkKeySupported, checkNotGiveaway, checkNotMetaQuestion } from "./checks"
 import { buildPracticeSet } from "./engine"
 import { adapterMaxTokens, adapterSystem, cleanQuestion, gradeLevelLabel, subjectPedagogyHint } from "./generate-contract"
 import { isForeignLanguageMapel, notExplanation, passagesForPractice, stripExercises, stripFigureCaption } from "./passages"
@@ -418,5 +418,118 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
     )
     expect(res.questions.length).toBe(5)
     expect(roundWaves).toBe(1)
+  })
+
+  it("rejects tautology/giveaway questions while allowing normal questions, A-or-B stems, and kecuali questions", () => {
+    // Negative control: exact prod Hangeul tautology screenshot
+    expect(
+      checkNotGiveaway({
+        pertanyaan: "Bentuk suku kata yang terdiri dari konsonan, vokal, dan batchim adalah...",
+        opsi: {
+          A: "Vokal saja",
+          B: "Konsonan + Vokal + Batchim",
+          C: "Konsonan + Batchim",
+          D: "Konsonan + Vokal",
+        },
+        kunci: ["B"],
+      }),
+    ).toBe(false)
+
+    // Positive controls
+    expect(
+      checkNotGiveaway({
+        pertanyaan: "Apa fungsi utama dari membran plasma?",
+        opsi: { A: "Mengendalikan pergerakan zat yang masuk dan keluar sel", B: "Menghasilkan klorofil", C: "Menyimpan pati", D: "Membelah inti" },
+        kunci: ["A"],
+      }),
+    ).toBe(true)
+
+    expect(
+      checkNotGiveaway({
+        pertanyaan: "Apakah transpor zat ini termasuk transpor pasif atau transpor aktif?",
+        opsi: { A: "Transpor pasif tanpa energi", B: "Transpor aktif dengan ATP", C: "Endositosis", D: "Eksositosis" },
+        kunci: ["A"],
+      }),
+    ).toBe(true)
+
+    // checkKeySupported: "kecuali" questions exempt; non-kecuali 0% still rejected
+    expect(
+      checkKeySupported(
+        {
+          pertanyaan: "Berikut ini adalah karakteristik umum dari kingdom Animalia, kecuali",
+          opsi: { A: "eukariotik", B: "multiseluler", C: "heterotrof", D: "autotrof" },
+          kunci: ["D"],
+        },
+        "Kingdom Animalia tersusun atas organisme eukariotik, multiseluler, dan bersifat heterotrof.",
+      ).ok,
+    ).toBe(true)
+
+    expect(
+      checkKeySupported(
+        {
+          pertanyaan: "Apa sifat nutrisi utama kingdom Animalia?",
+          opsi: { A: "eukariotik", B: "multiseluler", C: "kemosintetik", D: "autotrof" },
+          kunci: ["D"],
+        },
+        "Kingdom Animalia tersusun atas organisme eukariotik, multiseluler, dan bersifat heterotrof.",
+      ).ok,
+    ).toBe(false)
+  })
+
+  it("falls back to grounded variation on Round 2 (passing mode='variation' to generate & check) and respects maxElapsedMs", async () => {
+    const modesSeen: Array<string | undefined> = []
+    const checkModesSeen: Array<string | undefined> = []
+    const res = await buildPracticeSet(
+      {
+        topics: [
+          {
+            topic: "Pecahan",
+            passages: [
+              { title: "Matematika", section: "Pecahan", text: "Pecahan perseratusan dapat diubah menjadi persen, contohnya 15/100 = 15%." },
+              { title: "Matematika", section: "Pecahan", text: "Persen ditulis dengan lambang % yang berarti perseratus." },
+            ],
+          },
+        ],
+        count: 3,
+        type: "mcq_normal",
+        verify: true,
+      },
+      {
+        generate: async (_tipe, _n, _passage, _sig, mode) => {
+          modesSeen.push(mode)
+          if (mode === "strict") {
+            return [
+              {
+                pertanyaan: "Bentuk persen dari 15/100 adalah?",
+                opsi: { A: "15%", B: "1,5%", C: "150%", D: "0,15%" },
+                kunci: ["A"],
+              },
+            ]
+          }
+          // Round 2 grounded variation: fresh numbers & applied words not verbatim in passage
+          return [
+            {
+              pertanyaan: "Jika sebuah toko memberi diskon 35 dari 100 bagian harga, berapa besar diskonnya?",
+              opsi: { A: "tiga puluh lima persen", B: "lima belas persen", C: "lima puluh persen", D: "dua puluh persen" },
+              kunci: ["A"],
+            },
+            {
+              pertanyaan: "Bentuk pecahan perseratusan dari empat puluh persen adalah?",
+              opsi: { A: "empat puluh per seratus", B: "empat per sepuluh ribu", C: "seratus per empat puluh", D: "empat per seratus" },
+              kunci: ["A"],
+            },
+          ]
+        },
+        check: async (_s, _p, mode) => {
+          checkModesSeen.push(mode)
+          return { ok: true, answer: ["A"] }
+        },
+        rng: () => 0.5,
+      },
+    )
+    expect(modesSeen).toContain("strict")
+    expect(modesSeen).toContain("variation")
+    expect(checkModesSeen).toContain("variation")
+    expect(res.questions.length).toBe(3)
   })
 })

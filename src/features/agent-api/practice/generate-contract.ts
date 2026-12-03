@@ -122,11 +122,33 @@ export const RULES_V2 =
   "- Jangan menukar isi antarkategori (misalnya nilai satu sila dengan sila lain, atau fungsi satu alat dengan alat lain), " +
   "kecuali bacaan menyatakannya dengan jelas.\n" +
   "- Siswa TIDAK melihat bacaan, dialog contoh, cerita, gambar, tabel, diagram, infografik, atau teka-teki silang dari buku. Setiap soal HARUS 100% bisa dipahami dan dijawab sendiri tanpa melihat buku: DILARANG bertanya 'siapa yang mengucapkan/menjawab X', 'apa yang dikatakan orang pertama dalam dialog', atau menyebut 'menurut bacaan', 'teks tersebut', 'dialog contoh', 'daftar kosakata', 'gambar tersebut', 'tabel di atas', maupun 'teka-teki silang'.\n" +
+  "- JANGAN membocorkan kunci jawaban di dalam teks pertanyaan (soal yang kata kunci jawabannya sudah tertulis ulang di pertanyaannya sendiri adalah soal tautologi yang cacat).\n" +
   "- Tulis kalimat biasa di setiap kolom. Jangan menulis tanda kurung kurawal atau potongan soal lain di dalam teks.\n" +
   "- 'kunci' diisi huruf pilihan yang benar."
 
 export function adapterUserMessage(tipe: AdapterTipe, jumlah: number, passage: string): string {
   return `Bacaan:\n[1] ${passage}\n\n${REQUEST_V2[tipe].replace("{n}", String(jumlah))}\n${RULES_V2}`
+}
+
+/**
+ * Grounded variation prompt used only as a Round-2+ fallback when strict
+ * verbatim extraction from book passages came up short. Keeps the question
+ * anchored to the concepts, formulas, vocabulary, or grammar patterns in the
+ * book passage while allowing fresh applied examples, numbers, or sentences.
+ */
+export function adapterVariationUserMessage(
+  tipe: AdapterTipe,
+  jumlah: number,
+  passage: string,
+  topic: string,
+): string {
+  const guidance =
+    `Berdasarkan konsep, rumus, kosakata, atau pola kalimat pada materi buku topik "${topic}" di atas, ` +
+    `${REQUEST_V2[tipe].replace("{n}", String(jumlah))} ` +
+    "Kamu BOLEH membuat variasi angka, contoh kalimat baru, atau penerapan situasi sehari-hari yang relevan dengan materi bab tersebut " +
+    "(sesuai tingkat kelas dan 100% akurat secara konsep/perhitungan/bahasa), bukan menyalin mentah satu kalimat bacaan. " +
+    "Pastikan hanya kunci jawaban yang benar dan tiga pilihan lainnya jelas salah."
+  return `Materi buku:\n[1] ${passage}\n\n${guidance}\n${RULES_V2}`
 }
 
 /** Token budget per call, scaled to the questions requested and tight enough to

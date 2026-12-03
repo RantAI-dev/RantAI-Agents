@@ -15,7 +15,7 @@
  * Model calls are injected (`deps`) so the flow is testable without a model.
  */
 import {
-  checkAmbiguous, checkForeignLanguageRelevance, checkFormat, checkKeySupported, checkNotMetaQuestion, checkTwinKeys, ensurePickTwo, isDuplicate, varyNames,
+  checkAmbiguous, checkForeignLanguageRelevance, checkFormat, checkKeySupported, checkNotGiveaway, checkNotMetaQuestion, checkTwinKeys, ensurePickTwo, isDuplicate, varyNames,
 } from "./checks"
 import { cleanQuestion, shuffleOptions, type AdapterSoal, type AdapterTipe } from "./generate-contract"
 import { groupSlots, planSlots, shuffle, splitCalls } from "./plan"
@@ -40,21 +40,26 @@ export interface AdapterCallFailure {
 const isFailure = (r: unknown): r is AdapterCallFailure =>
   typeof r === "object" && r !== null && "failure" in (r as Record<string, unknown>)
 
+export type GenerationMode = "strict" | "variation"
+
 export interface EngineDeps {
   /**
    * One adapter call: `n` questions of `tipe` from one passage. null = unusable
    * reply; `{ failure }` = the call itself failed (timeout or error). The
    * `signal` (present when the route wired the request's) aborts the call on
    * a client disconnect and is safe to ignore.
+   * `mode` is `"strict"` on Round 1 and `"variation"` on Round 2+ fallback.
    */
   generate: (
     tipe: AdapterTipe,
     n: number,
     passage: string,
     signal?: AbortSignal,
+    mode?: GenerationMode,
+    topic?: string,
   ) => Promise<AdapterSoal[] | null | AdapterCallFailure>
   /** The AI checker, or null to skip it (not configured). */
-  check: ((s: AdapterSoal, passage: string) => Promise<{ ok: boolean; answer: string[] | null }>) | null
+  check: ((s: AdapterSoal, passage: string, mode?: GenerationMode) => Promise<{ ok: boolean; answer: string[] | null }>) | null
   rng?: () => number
 }
 
@@ -106,6 +111,9 @@ export async function buildPracticeSet(
     verify: boolean
     /** Optional subject name so subject-specific relevance checks can run. */
     mapel?: string | null
+    /** Optional soft wall-clock deadline (ms): if elapsed and we already hold
+     *  at least 3 verified questions, skip extra rounds instead of risking FE timeout. */
+    maxElapsedMs?: number
     /** Aborts further adapter calls when the client disconnects. */
     signal?: AbortSignal
     /** Optional; changes nothing when absent. */
@@ -168,7 +176,7 @@ export async function buildPracticeSet(
   /** One group's questions, spread over passages, near-duplicates refilled.
    *  `spare` adds parallel buffer candidates on Round 1 so 1-2 checker rejections
    *  do not force a second round (halving 5-question latency from ~25 s to ~10-14 s). */
-  async function generateGroup(g: Group, spare = 0): Promise<Candidate[]> {
+  async function generateGroup(g: Group, spare = 0, mode: GenerationMode = "strict"): Promise<Candidate[]> {
     const target = g.n + spare
     const passages = takePassages(g.topic, target)
     const out: Candidate[] = []
@@ -191,14 +199,14 @@ export async function buildPracticeSet(
       // One retry: a broken or empty reply is usually gone on the second draw.
       // Skip the inline retry on timeout so one bad passage never burns 2x timeoutMs (60 s);
       // the refill / next round will try a different passage instead.
-      const first = await deps.generate(g.tipe, n, passage.text, args.signal)
+      const first = await deps.generate(g.tipe, n, passage.text, args.signal, mode, g.topic.topic)
       if (isFailure(first)) {
         first.failure === "timeout" ? adapterTimeouts++ : adapterErrors++
         if (first.failure === "timeout") return null
       }
       if (args.signal?.aborted) return null
       if (Array.isArray(first) && first.length) return first
-      const second = await deps.generate(g.tipe, n, passage.text, args.signal)
+      const second = await deps.generate(g.tipe, n, passage.text, args.signal, mode, g.topic.topic)
       if (isFailure(second)) second.failure === "timeout" ? adapterTimeouts++ : adapterErrors++
       return isFailure(second) ? null : second
     }
@@ -235,15 +243,20 @@ export async function buildPracticeSet(
 
   /** One round: generate for every short group, verify, keep what passes. */
   async function runRound(short: Group[], roundIndex: number): Promise<Map<Group, number>> {
+    const mode: GenerationMode = roundIndex === 0 ? "strict" : "variation"
     emit("generating")
     const generated = await Promise.all(
       short.map(async (g) => {
         const poolSize = queue.get(g.topic.topic)?.length ?? 0
         const spare =
-          roundIndex === 0 && args.verify && g.n >= 3 && poolSize >= 2
-            ? Math.min(g.n <= 6 ? 2 : 3, poolSize - 1)
+          args.verify && poolSize >= 2
+            ? roundIndex === 0 && g.n >= 3
+              ? Math.min(g.n <= 6 ? 2 : 3, poolSize - 1)
+              : roundIndex === 1 && g.n >= 1
+                ? Math.min(2, poolSize - 1)
+                : 0
             : 0
-        return { g, list: await generateGroup(g, spare) }
+        return { g, list: await generateGroup(g, spare, mode) }
       }),
     )
     const candidates: Array<{ g: Group; s: Candidate }> = []
@@ -257,6 +270,10 @@ export async function buildPracticeSet(
           reject(s, "meta_question", `question does not test target language for ${args.mapel}`)
           continue
         }
+        if (!checkNotGiveaway(s)) {
+          reject(s, "meta_question", "question stem leaks the answer key verbatim (tautology)")
+          continue
+        }
         if (!args.verify) {
           candidates.push({ g, s })
           continue
@@ -265,10 +282,15 @@ export async function buildPracticeSet(
           reject(s, "format", "question text holds JSON fragments")
           continue
         }
-        const key = checkKeySupported(s, s.passage.text)
-        if (!key.ok) {
-          reject(s, "key_unsupported", `${Math.round(key.lowest * 100)}% of the key's words are in the passage`)
-          continue
+        // In Round 2+ grounded-variation fallback, applied examples/numbers are
+        // legitimately absent verbatim from the passage; conceptual AI checker
+        // still verifies the answer key.
+        if (mode === "strict") {
+          const key = checkKeySupported(s, s.passage.text)
+          if (!key.ok) {
+            reject(s, "key_unsupported", `${Math.round(key.lowest * 100)}% of the key's words are in the passage`)
+            continue
+          }
         }
         if (!checkTwinKeys(s)) {
           reject(s, "twin_keys", "the two keys differ only by a charge sign")
@@ -286,7 +308,7 @@ export async function buildPracticeSet(
     const check = args.verify ? deps.check : null
     if (check) emit("checking")
     const verdicts = check
-      ? await Promise.all(candidates.map(({ s }) => check(s, s.passage.text)))
+      ? await Promise.all(candidates.map(({ s }) => check(s, s.passage.text, mode)))
       : candidates.map(() => ({ ok: true, answer: null as string[] | null }))
     if (check) checksRun += candidates.length
 
@@ -323,16 +345,25 @@ export async function buildPracticeSet(
   // short group back to the group it came from. The spread keeps a regen
   // group on its origin's `used` map, so it avoids passages that already
   // produced accepted questions for this group.
+  const startedAt = Date.now()
   let short: Array<{ group: Group; origin: Group }> = want.map((g) => ({ group: g, origin: g }))
   for (let round = 0; round < MAX_ROUNDS && short.length && !args.signal?.aborted; round++) {
+    if (
+      round > 0 &&
+      args.maxElapsedMs !== undefined &&
+      accepted.length >= Math.min(3, args.count) &&
+      Date.now() - startedAt >= args.maxElapsedMs
+    ) {
+      break
+    }
     const got = await runRound(short.map((s) => s.group), round)
     for (const { group, origin } of short) {
       const added = got.get(group) ?? 0
       have.set(origin, (have.get(origin) ?? 0) + added)
       const totalPassages = queue.get(origin.topic.topic)?.length ?? 0
-      // Zero new accepted questions after trying every passage in the pool means
-      // another low-temperature round on the same text will only produce duplicates.
-      if (added === 0 && origin.used.size >= totalPassages) exhausted.add(origin)
+      // Zero new accepted questions after trying every passage (or in variation mode)
+      // means another round will only produce duplicates or rejections.
+      if (added === 0 && (round >= 1 || origin.used.size >= totalPassages)) exhausted.add(origin)
     }
     short = want
       .filter((g) => !exhausted.has(g))
