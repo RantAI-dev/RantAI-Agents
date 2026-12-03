@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { CHECKER_CALL } from "./checker"
 import { checkForeignLanguageRelevance, checkNotMetaQuestion } from "./checks"
 import { buildPracticeSet } from "./engine"
-import { adapterMaxTokens, adapterSystem, gradeLevelLabel, subjectPedagogyHint } from "./generate-contract"
+import { adapterMaxTokens, adapterSystem, cleanQuestion, gradeLevelLabel, subjectPedagogyHint } from "./generate-contract"
 import { isForeignLanguageMapel, notExplanation, passagesForPractice, stripExercises, stripFigureCaption } from "./passages"
 
 describe("practice quality guards (passages, prompt, meta-question filter)", () => {
@@ -312,7 +312,10 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
       "Materi utama yang akan dipelajari pada Bab 2 adalah tentang apa?",
       "What is the first step they will do in the group activity?",
       "Kalimat yang merupakan respons terhadap ungkapan selamat berdasarkan contoh dialog adalah",
+      "Apa yang dikatakan oleh orang pertama dalam dialog contoh mengenai putri Yuni?",
       "Siapakah yang mengucapkan kalimat '认识你很高兴'?",
+      "Siapakah orang yang menjawab bahwa ia juga sangat senang berkenalan?",
+      "Berdasarkan teks tersebut, apa kesimpulan utamanya?",
     ]) {
       expect(
         checkNotMetaQuestion({
@@ -348,6 +351,20 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
         kunci: ["A"],
       }),
     ).toBe(true)
+
+    // Positive control: mcq_story with skenario legitimately referring to its own story passes
+    expect(
+      checkNotMetaQuestion({
+        skenario: "Budi dan Rina sedang berdiskusi tentang fotosintesis di halaman sekolah.",
+        pertanyaan: "Siapakah yang menjawab pertanyaan tentang klorofil dalam cerita tersebut?",
+        opsi: { A: "Rina", B: "Budi", C: "Andi", D: "Siti" },
+        kunci: ["A"],
+      }),
+    ).toBe(true)
+
+    expect(cleanQuestion("Kata 'tremendous' dalam konteks kosakata yang diberikan memiliki padanan arti")).toBe(
+      "Kata 'tremendous' memiliki padanan arti",
+    )
 
     expect(stripExercises("Teka-teki silang. Isilah kotak mendatar dan menurun berikut.")).toBe("")
     expect(

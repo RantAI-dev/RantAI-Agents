@@ -121,7 +121,7 @@ export const RULES_V2 =
   "anggota lain dari kelompok itu sebagai pilihan salah.\n" +
   "- Jangan menukar isi antarkategori (misalnya nilai satu sila dengan sila lain, atau fungsi satu alat dengan alat lain), " +
   "kecuali bacaan menyatakannya dengan jelas.\n" +
-  "- Siswa TIDAK melihat bacaan, gambar, tabel, diagram, infografik, atau teka-teki silang dari buku, jadi soal harus bisa dipahami dan dijawab sendiri tanpa melihat buku. Jangan menulis 'menurut bacaan', 'menurut teks', 'gambar tersebut', 'tabel di atas', atau 'teka-teki silang tersebut'.\n" +
+  "- Siswa TIDAK melihat bacaan, dialog contoh, cerita, gambar, tabel, diagram, infografik, atau teka-teki silang dari buku. Setiap soal HARUS 100% bisa dipahami dan dijawab sendiri tanpa melihat buku: DILARANG bertanya 'siapa yang mengucapkan/menjawab X', 'apa yang dikatakan orang pertama dalam dialog', atau menyebut 'menurut bacaan', 'teks tersebut', 'dialog contoh', 'daftar kosakata', 'gambar tersebut', 'tabel di atas', maupun 'teka-teki silang'.\n" +
   "- Tulis kalimat biasa di setiap kolom. Jangan menulis tanda kurung kurawal atau potongan soal lain di dalam teks.\n" +
   "- 'kunci' diisi huruf pilihan yang benar."
 
@@ -259,7 +259,11 @@ export function shuffleOptions<T extends AdapterSoal>(soal: T, rng: () => number
  * "sumber" and "teks" are deliberately absent: "berdasarkan sumber bunyi" is a
  * legitimate phrase in music questions.
  */
-const SOURCES = ["kutipan di atas", "bacaan di atas", "teks di atas", "materi di atas", "kutipan", "bacaan"]
+const SOURCES = [
+  "kutipan di atas", "bacaan di atas", "teks di atas", "materi di atas",
+  "konteks kosakata yang diberikan", "daftar kosakata yang diberikan", "daftar kosakata",
+  "informasi yang diberikan", "kutipan", "bacaan",
+]
 const LEADS = ["menurut", "berdasarkan", "sesuai dengan", "sesuai", "mengacu pada"]
 const FRAMING: string[] = [
   ...LEADS.flatMap((l) => SOURCES.map((s) => `${l} ${s}`)),
