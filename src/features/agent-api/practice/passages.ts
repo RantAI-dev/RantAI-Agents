@@ -109,6 +109,10 @@ const PUBLISHER_META_MARKERS = [
   "kalian dapat praktikkan bersama", "jangan lupa mendokumentasikan",
   "berkelompoklah sesuai dengan", "simpanlah gambar atau tangkap layar",
   "kamu akan melakukan kegiatan presentasi",
+  "simulasi percakapan", "bermain peran", "role play", "role-play",
+  "proyek kelompok", "tugas proyek", "rubrik penilaian",
+  "aktivitas berpasangan", "kegiatan berpasangan", "kegiatan berkelompok",
+  "lakukanlah simulasi", "lakukan simulasi", "praktikkan percakapan",
 ]
 
 /** Non-Latin scripts and target-language dialogue markers preserved for foreign-language subjects. */

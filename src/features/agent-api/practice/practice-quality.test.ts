@@ -304,6 +304,8 @@ describe("practice quality guards (passages, prompt, meta-question filter)", () 
       "Menurut tabel berikut, berapakah suhu mendidih air?",
       "Apa arti dari istilah 检讨反思?",
       "Kemampuan apa yang dapat dilakukan siswa terkait aksara Han berdasarkan teks tersebut?",
+      "Dalam simulasi percakapan antara dokter dan pasien, apa yang harus dilakukan oleh pasien?",
+      "Dalam kegiatan presentasi kelompok, langkah pertama yang harus dilakukan siswa adalah...",
     ]) {
       expect(
         checkNotMetaQuestion({

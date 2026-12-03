@@ -91,7 +91,7 @@ export function adapterSystem(
     "Prinsip wajib:\n" +
     "1. Soal, pilihan, dan kunci jawaban HANYA boleh berdasarkan materi pelajaran di bacaan. Jangan mengarang fakta di luar bacaan.\n" +
     "2. Uji penguasaan materi inti (konsep, kosakata/tata bahasa/ungkapan, struktur teks, sebab-akibat, perhitungan, atau penerapan nyata).\n" +
-    "3. DILARANG KERAS membuat soal tentang tujuan/capaian/output pembelajaran bab (misalnya 'kemampuan apa yang akan dikuasai siswa setelah mempelajari bab ini', 'topik pelajaran yang telah diselesaikan'), refleksi akhir, peta materi, metadata buku (penulis, penerbit, ISBN, audio/QR code), maupun instruksi aktivitas kelas.\n" +
+    "3. DILARANG KERAS membuat soal tentang tujuan/capaian/output pembelajaran bab (misalnya 'kemampuan apa yang akan dikuasai siswa setelah mempelajari bab ini', 'topik pelajaran yang telah diselesaikan'), refleksi akhir, peta materi, metadata buku (penulis, penerbit, ISBN, audio/QR code), maupun instruksi tugas/aktivitas/simulasi kelas (misalnya 'dalam simulasi percakapan, apa yang harus dilakukan siswa/pasien').\n" +
     "4. Setiap soal harus punya jawaban yang pasti: guru yang membaca bacaan itu harus setuju bahwa kunci benar dan semua pilihan lain jelas salah."
   )
 }
